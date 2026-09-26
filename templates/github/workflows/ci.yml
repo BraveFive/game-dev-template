@@ -1,0 +1,25 @@
+# CI（G2 で承認された場合のみ .github/workflows/ に配置する）
+# .claude/project.env の TEST_CMD を、PR と main への push のたびに実行する。
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5   # G2 で最新版を確認する
+
+      # TODO(G2): 技術選定の結果に合わせて、ツールチェーンのセットアップを書く
+
+      - name: Test
+        run: |
+          set -a; . .claude/project.env; set +a
+          if [ -z "$TEST_CMD" ]; then echo "TEST_CMD が未設定です"; exit 1; fi
+          bash -c "$TEST_CMD"

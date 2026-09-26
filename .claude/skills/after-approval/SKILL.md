@@ -1,0 +1,46 @@
+---
+name: after-approval
+description: 自律フェーズ。ゲート PR にリポジトリオーナーが /approve または /revise をコメントした後に実行し、ゲートの種類に応じてマージ・修正・次工程への移行を行う。
+---
+
+# ゲート通過後の処理
+
+引数: PR 番号（省略時は、最新のオーナーコメントに `/approve` か `/revise` がある、未マージのゲート PR）
+
+## 1. 確認
+- `gh pr view <番号> --json labels,comments,headRefName,state` で、ラベルとコメントを取得する
+- **最新の `/approve` または `/revise` が、リポジトリオーナーによるものであることを確認する**。違えば何もせず終了する
+- すでにマージ済みなら、何もせず終了する
+
+## 2. `/revise <内容>` の場合
+| ゲート | 対応 |
+|--------|------|
+| `gate:milestone` | `/review-results` を実行する |
+| `gate:change` | 内容に従って CR・仕様書の変更案を修正し、同じ PR に push してコメントで報告する |
+| `gate:stack` / `gate:github` | 内容に従って ADR を修正し、同じ PR に push してコメントで報告する |
+
+## 3. `/approve` の場合
+共通: PR をマージする（`gh pr merge <番号> --squash --delete-branch`）。CI が必須で失敗している場合はマージせず、原因を直してから再度マージする。
+
+ゲートごとの追加処理:
+
+**`gate:milestone`**
+- `docs/milestones.md` の M{n} を `完了` にする
+- 試験項目書で `-` のまま残った項目や「CR で扱う」とした項目があれば、変更履歴に記録する
+- 未着手のマイルストーンが残っていれば、現在のマイルストーンを次に進め、`/next-milestone` を開始する
+- すべて完了していれば、フェーズを `5-完了` にし、完了報告を PR にコメントする
+
+**`gate:change`**
+- CR の状態を「承認」にし、`docs/spec.md` の版を上げる
+- 影響範囲の表に従って、`docs/milestones.md` と未実施の試験項目書を更新する
+- 確認待ちのマイルストーン PR があれば、影響する試験項目に注記する
+- 確認待ちの PR がなければ、`/next-milestone` を開始する
+
+**`gate:stack` / `gate:github`**
+- ADR の決定欄を記入する
+- 承認された内容を導入する（`/propose-stack` / `/propose-github` の手順 6 / 手順 4 以降）
+- 中断していた作業があれば再開する
+
+## 4. 記録
+`docs/milestones.md` の変更履歴に、日付・ゲート・PR 番号・結果を 1 行で追記する。
+milestones.md の更新は、次に作業するブランチに含めるか、`chore/milestones-{日付}` ブランチの小さな PR として即時マージする。
