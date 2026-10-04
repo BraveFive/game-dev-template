@@ -17,7 +17,7 @@ GitHub の機能は、承認されるまで一切導入しない。`templates/gi
    | ラベル（`gate:*`） | ゲートの識別 | `templates/github/labels.json` | なし | 必須 |
    | PR テンプレート | ゲート PR の書式統一 | `templates/github/pull_request_template.md` | なし | 推奨 |
    | CI（テスト） | push/PR ごとに `TEST_CMD` を実行 | `workflows/ci.yml` | Actions の実行時間 | 推奨 |
-   | 確認用ビルドの配布 | G3 で人間が成果物をダウンロードして遊べる | `workflows/build-artifact.yml` | Actions の実行時間・ストレージ | 推奨 |
+   | CI を対象OSでも実行 | Linux では起きない、対象OSだけの不具合を G3 の前に見つける | `workflows/ci.yml` の `matrix.os` | 非公開リポジトリでは、Windows ランナーは Linux の 2 倍、macOS ランナーは 10 倍の実行時間を消費する | 対象OSが Linux 以外なら推奨 |
    | 承認後の自動再開 | `/approve` のコメントで Claude が次の作業を自動で始める | `workflows/continue-after-gate.yml` | Actions の実行時間＋Claude の利用枠。Secrets に認証情報が必要 | 任意 |
    | ブランチ保護 | main への直接 push を防ぐ | （設定のみ） | なし。ただし必須チェックを設定すると CI が通るまでマージ不可 | 推奨 |
    | Dependabot | 依存と Actions の更新 | （新規作成） | PR が増える | 任意 |
@@ -27,6 +27,8 @@ GitHub の機能は、承認されるまで一切導入しない。`templates/gi
      - `CLAUDE_CODE_OAUTH_TOKEN` または `ANTHROPIC_API_KEY` を、**人間が** Secrets に登録する必要があること
      - Claude GitHub App（https://github.com/apps/claude）のインストールが必要なこと
    - ランナーでゲームのビルドに必要なツールチェーンのセットアップ手順を、選定された技術に合わせて雛形に書き足す
+   - 確認用ビルドは配布しない。G3 では、人間がテスト用PCで自分でビルドする（署名のない実行ファイルを配布すると、
+     SmartScreen やセキュリティソフトに実行を止められるため）。配布が必要になった場合は、ワークフローを新しく起案する
    - 雛形の Actions のバージョンは、Web で最新版を確認して更新する
 
 3. 人間に判断を求める。

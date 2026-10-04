@@ -1,5 +1,6 @@
 # CI（G2 で承認された場合のみ .github/workflows/ に配置する）
 # .claude/project.env の TEST_CMD を、PR と main への push のたびに実行する。
+# Claude は Linux で実装するため、対象OSだけで起きる不具合をここで見つける。
 name: ci
 
 on:
@@ -9,7 +10,12 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # TODO(G2): 対象OSのランナーを加える（例: [ubuntu-latest, windows-latest]）
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -19,6 +25,8 @@ jobs:
       # TODO(G2): 技術選定の結果に合わせて、ツールチェーンのセットアップを書く
 
       - name: Test
+        # Windows ランナーでも同じ書き方で動くよう、bash（Git Bash）で実行する
+        shell: bash
         run: |
           set -a; . .claude/project.env; set +a
           if [ -z "$TEST_CMD" ]; then echo "TEST_CMD が未設定です"; exit 1; fi
