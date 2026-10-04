@@ -12,7 +12,7 @@
 | `docs/milestones.md` | 現在のフェーズと、マイルストーンの一覧・状態 | Claude |
 | `docs/test-plans/M{n}.md` | 試験項目書。結果は人間が PR コメントで報告し、Claude が転記する | test-plan-writer が作成、Claude が転記 |
 | `docs/changes/CR-{nnn}.md` | 仕様変更の記録と影響範囲 | Claude が起案し、人間が承認 |
-| `.claude/project.env` | テスト・ビルド・実行コマンド（G1の承認後に設定） | Claude |
+| `.claude/project.env` | テスト・ビルドのコマンドと、人間がテスト用PCで動作確認するコマンド（G1の承認後に設定） | Claude |
 
 作業を始める前に、必ず `docs/milestones.md` の「フェーズ」を確認する。
 どこから再開するか迷ったときは `/resume` の手順に従う。
