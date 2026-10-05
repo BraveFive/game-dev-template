@@ -47,4 +47,10 @@ description: 自律フェーズ。ゲート PR にリポジトリオーナーが
 
 ## 4. 記録
 `docs/milestones.md` の変更履歴に、日付・ゲート・PR 番号・結果を 1 行で追記する。
-milestones.md の更新は、次に作業するブランチに含めるか、`chore/milestones-{日付}` ブランチの小さな PR として即時マージする。
+
+`README.md` も更新する。
+- `gate:milestone`: 「開発状況」の M{n} を `完了` にし、フェーズと最終更新日を書き換える
+- `gate:change`: 「開発状況」の表を `docs/milestones.md` に合わせる。CR の影響範囲に README があれば、該当する節（概要・遊び方など）も直す
+- `gate:stack`: ツールチェーンや clone 先が変わったら、「テスト用PCの準備」を直す
+
+milestones.md と README.md の更新は、次に作業するブランチに含めるか、`chore/milestones-{日付}` ブランチの小さな PR として即時マージする。
