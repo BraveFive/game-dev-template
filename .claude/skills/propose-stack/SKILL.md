@@ -33,7 +33,9 @@ description: フェーズ1（G1）。仕様書から言語・ゲームエンジ�
      - `PLAY_CMD` は、対象OSの標準シェル（`PLAY_SHELL`）で、ビルドから起動までを 1 行で行うものにする
      - `PLAY_DIR`（テスト用PCでの clone 先）は人間に聞いて決める
    - ツールチェーンの版を固定する（例: Rust なら `rust-toolchain.toml`）。Linux とテスト用PCで版がずれて、片方だけビルドに失敗するのを防ぐため
-   - README に「テスト用PCの準備」として、対象OSでのツールチェーンの導入手順と、`PLAY_DIR` への clone 手順を書く
+   - `README.md` の「テスト用PCの準備」に、対象OSでのツールチェーンの導入手順と `PLAY_DIR` への clone 手順を書く。
+     「誤検出されたとき」には、ビルド出力先のフォルダと、対象OSでの除外の登録・解除の方法を書く
+     （例: Windows の Defender なら、管理者権限の PowerShell で `Add-MpPreference -ExclusionPath <フォルダ>`、解除は `Remove-MpPreference`。設定は解除するまで残る）
    - プロジェクトの雛形（ビルド設定、空のテストが 1 つ通る状態）を作り、`TEST_CMD` が成功することを確認する
    - `.gitignore` と `.gitattributes` をエンジンに合わせて追記する
    - PR をマージし、フェーズを `2-GitHub機能選定` にする（対話フェーズの場合）

@@ -13,8 +13,12 @@
 | `docs/test-plans/M{n}.md` | 試験項目書。結果は人間が PR コメントで報告し、Claude が転記する | test-plan-writer が作成、Claude が転記 |
 | `docs/changes/CR-{nnn}.md` | 仕様変更の記録と影響範囲 | Claude が起案し、人間が承認 |
 | `.claude/project.env` | テスト・ビルドのコマンドと、人間がテスト用PCで動作確認するコマンド（G1の承認後に設定） | Claude |
+| `README.md` | ゲームの説明（人間向け）。`/kickoff` で `templates/README.game.md` から作り、開発の進行に合わせて更新する | Claude |
 
 作業を始める前に、必ず `docs/milestones.md` の「フェーズ」を確認する。
+`docs/milestones.md` のフェーズを変えるときは、`README.md` の「開発状況」のフェーズも同じ値にする。
+README の記述が仕様書と食い違った場合は、仕様書を正とし、README を直す。
+開発の進め方の説明（人間向け）は `docs/PROCESS.md` にある。
 どこから再開するか迷ったときは `/resume` の手順に従う。
 
 ## フェーズ
