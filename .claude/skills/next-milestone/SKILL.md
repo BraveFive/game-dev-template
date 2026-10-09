@@ -30,13 +30,17 @@ description: 自律フェーズ。docs/milestones.md の次のマイルストー
 4. **試験項目書**
    - `test-plan-writer` サブエージェントに M{n} を指定して `docs/test-plans/M{n}.md` を作成させる
    - 作成された項目のうち、自動テストで確認済みのものが「自動確認済み」に分けられていることを確認する
+   - `python3 scripts/test-plan-tsv.py docs/test-plans/M{n}.md` で、人間が Google Sheets に貼り付けて記入する
+     `docs/test-plans/M{n}.tsv` を作り、試験項目書と一緒にコミットする。
+     python3 が使えない場合は、スクリプト冒頭の「TSV の決まり」に従って同じ形式で作る
 
 5. **G3 の PR**
    - `docs/milestones.md` の M{n} の状態を `確認待ち` にし、PR 番号と試験項目書へのリンクを記入する
    - push して PR を作成する（本文は `templates/github/pull_request_template.md` の形式に従う。`.github/` に配置済みならそちらを使う）
    - PR 本文には次を必ず書く
      - 遊び方（操作。入手と起動は「最新の確認依頼コメントのコマンドを実行する」と書く）
-     - 試験項目書へのリンクと、結果の報告方法の要約（試験項目書は編集せず、`×` と `-` の項目だけを PR コメントで報告する。書き方の例を 1 つ載せる）
+     - 試験項目書へのリンクと、結果の報告方法の要約（試験項目書は編集せず、TSV を Google Sheets に貼り付けて記入し、J 列の文面を PR にコメントする。
+       シートを使わずに `×` と `-` の項目だけを直接書いてもよい。書き方の例を 1 つ載せる）
      - 仕様の解釈（Claude が仮に決めた点の一覧）
      - 既知の問題
    - `gate:milestone` ラベルを付ける
@@ -72,4 +76,8 @@ git log -1 --oneline
 
 `git log` の行に `{短い SHA}` と表示されることを確認してください。
 試験項目書: {docs/test-plans/M{n}.md へのリンク}
+記入用シート: {docs/test-plans/M{n}.tsv へのリンク}（「Copy raw file」でコピーし、Google Sheets の A1 に貼り付けて記入。J 列の文面をこの PR にコメントしてください）
 ````
+
+リンクは、コメントに書いたコミット SHA を使った `https://github.com/{owner}/{repo}/blob/{完全な SHA}/...` の形にする。
+再試験の確認依頼では、記入用シートのリンクを `M{n}-retest{k}.tsv` にする。
