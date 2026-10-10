@@ -30,13 +30,17 @@ description: 自律フェーズ。docs/milestones.md の次のマイルストー
 4. **試験項目書**
    - `test-plan-writer` サブエージェントに M{n} を指定して `docs/test-plans/M{n}.md` を作成させる
    - 作成された項目のうち、自動テストで確認済みのものが「自動確認済み」に分けられていることを確認する
+   - 下の「記入用シートの作成」に従って記入用シートを用意し、試験項目書の「記入用シート」に URL か `TSV` を書く
 
 5. **G3 の PR**
    - `docs/milestones.md` の M{n} の状態を `確認待ち` にし、PR 番号と試験項目書へのリンクを記入する
    - push して PR を作成する（本文は `templates/github/pull_request_template.md` の形式に従う。`.github/` に配置済みならそちらを使う）
    - PR 本文には次を必ず書く
      - 遊び方（操作。入手と起動は「最新の確認依頼コメントのコマンドを実行する」と書く）
-     - 試験項目書へのリンクと、結果の報告方法の要約（試験項目書は編集せず、`×` と `-` の項目だけを PR コメントで報告する。書き方の例を 1 つ載せる）
+     - 試験項目書へのリンクと、結果の報告方法の要約（試験項目書は編集しない。
+       シートが URL のときは、シートに記入して `/approve` か `/revise` だけをコメントする。
+       TSV のときは、TSV を Google Sheets に貼り付けて記入し、J 列の文面をコメントする。
+       どちらの場合も、シートを使わずに `×` と `-` の項目だけを直接書いてもよい。書き方の例を 1 つ載せる）
      - 仕様の解釈（Claude が仮に決めた点の一覧）
      - 既知の問題
    - `gate:milestone` ラベルを付ける
@@ -72,4 +76,36 @@ git log -1 --oneline
 
 `git log` の行に `{短い SHA}` と表示されることを確認してください。
 試験項目書: {docs/test-plans/M{n}.md へのリンク}
+{記入用シートの行}
 ````
+
+記入用シートの行は、試験項目書の「記入用シート」に合わせて次のどちらかにする。
+再試験の確認依頼では、再試験のタブ名（URL のとき）か `M{n}-retest{k}.tsv`（TSV のとき）を案内する。
+
+- URL のとき: `記入用シート: {URL}（タブ「{タブ名}」に記入したら、この PR に /approve か /revise だけをコメントしてください）`
+- TSV のとき: `記入用シート: {M{n}.tsv へのリンク}（「Copy raw file」でコピーし、Google Sheets の A1 に貼り付けて記入。J 列の文面をこの PR にコメントしてください）`
+
+GitHub 上のファイルへのリンクは、コメントに書いたコミット SHA を使った `https://github.com/{owner}/{repo}/blob/{完全な SHA}/...` の形にする。
+
+## 記入用シートの作成
+人間が試験結果を記入するシートを用意する。`/review-results` で再試験の回を作るときも、この手順を使う。
+
+1. **TSV を作る（常に行う）**
+   `python3 scripts/test-plan-tsv.py docs/test-plans/M{n}.md`（再試験は `--retest {k}` を付ける）で
+   `docs/test-plans/M{n}.tsv`（再試験は `M{n}-retest{k}.tsv`）を作り、試験項目書と一緒にコミットする。
+   python3 が使えない場合は、スクリプト冒頭の「TSV の決まり」に従って同じ形式で作る。
+2. **Google Sheets に接続できるかを確かめる**
+   このセッションで Google Drive の `create_file` と Google Sheets の `update_spreadsheet`・`update_formulas`・`get_values`、
+   Google Drive の `get_file_permissions` のツールが使えるかを確かめる（ツールが遅延読み込みなら ToolSearch で `google sheets` などを検索する）。
+   使えない場合（GitHub Actions 上など）は、試験項目書の「記入用シート」に `TSV` と書いて終える。
+3. **シートを作る（接続できる場合）**
+   - 初回: Google Drive の `create_file` で、タイトル `{リポジトリ名} M{n} 試験項目書`、`contentMimeType: application/vnd.google-apps.spreadsheet` の空のスプレッドシートを作る。最初のタブの sheetId は 0 とする
+   - 再試験: 試験項目書の「記入用シート」の URL のスプレッドシートに、`update_spreadsheet` の `addSheet` で sheetId `100 + k` のタブを足す
+   - `python3 scripts/test-plan-tsv.py docs/test-plans/M{n}.md --sheet-json {sheetId}`（再試験は `--retest {k}` も付ける）を実行する。
+     出力の JSON はリポジトリに置かない（スクラッチ領域に保存する）
+   - JSON の `requests` を `update_spreadsheet` で適用し（タブ名・書式・結果のプルダウン）、続けて `values` を `update_formulas` で `range` に書き込む
+   - `get_values` で `report_range` を読み、`※ 結果が空の項目` の注意書きが出ていることを確かめる（数式が動いている確認）
+   - `get_file_permissions` で、オーナー以外に権限がないことを確かめる。シートを共有しない
+4. **記録する**
+   試験項目書の「記入用シート」にスプレッドシートの URL を書く（再試験は「再試験の記録」のその回に、タブ名を書く）。
+   URL は秘密情報ではないが、閲覧はオーナーに限られる。
