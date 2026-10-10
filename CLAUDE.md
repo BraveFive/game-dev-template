@@ -11,7 +11,7 @@
 | `docs/decisions/NNNN-*.md` | ADR（技術選定・GitHub機能選定などの決定記録） | Claude が起案し、人間が承認 |
 | `docs/milestones.md` | 現在のフェーズと、マイルストーンの一覧・状態 | Claude |
 | `docs/test-plans/M{n}.md` | 試験項目書。結果は人間が PR コメントで報告し、Claude が転記する | test-plan-writer が作成、Claude が転記 |
-| `docs/test-plans/M{n}.tsv` | 人間が Google Sheets に貼り付けて結果を記入する用紙。状態としては扱わない | Claude が `scripts/test-plan-tsv.py` で作成 |
+| `docs/test-plans/M{n}.tsv` | 人間が Google Sheets に貼り付けて結果を記入する用紙（Claude がシートを作れないとき用）。状態としては扱わない | Claude が `scripts/test-plan-tsv.py` で作成 |
 | `docs/changes/CR-{nnn}.md` | 仕様変更の記録と影響範囲 | Claude が起案し、人間が承認 |
 | `.claude/project.env` | テスト・ビルドのコマンドと、人間がテスト用PCで動作確認するコマンド（G1の承認後に設定） | Claude |
 | `README.md` | ゲームの説明（人間向け）。`/kickoff` で `templates/README.game.md` から作り、開発の進行に合わせて更新する | Claude |
@@ -58,8 +58,10 @@ GitHub では自分の PR を自分で Approve できない。
 - `/approve` … 承認する。Claude はマージし、次の工程に進む
 - `/revise <内容>` … 差し戻す。Claude は内容に従って修正し、同じ PR で再提出する
 - G3 では、人間は試験項目書を編集せず、`/approve` か `/revise` のコメントに結果（`×` と `-` の項目だけ）を書く。
-  通常は `M{n}.tsv` を貼り付けた Google Sheets に記入し、シートが組み立てた文面をコメントに貼る。
-  Claude はシートを読まず、コメントだけを試験項目書に転記してコミットし、転記した内容を返信する（手順は `/review-results` の「収集と転記」）
+  Claude が Google Sheets に接続できるときは Claude が記入用シートを作り、人間はシートに記入して `/approve` か `/revise` だけをコメントする。
+  接続できないとき（GitHub Actions 上など）は、人間が `M{n}.tsv` を貼り付けたシートに記入し、シートが組み立てた文面をコメントに貼る。
+  Claude はそれを試験項目書に転記してコミットし、転記した内容を返信する（手順は `/review-results` の「収集と転記」）。
+  記入用シートは、オーナー以外に編集権限がないときだけ読む
 - Claude が PR に書くコメントは `【Claude】` で始め、`/approve` や `/revise` で始めない。
   Claude の認証がオーナーと同じアカウントの場合でも、人間の応答と区別するため
 
