@@ -17,7 +17,8 @@
 
 TSV の決まり（このスクリプトを使えない場合に手で作るときも守る）:
   - Claude が書く文字列のセルは、すべて ="..." の数式にする（"01" が 1 に、"1/2" が日付に変わるのを防ぐ）
-  - セルの中にタブと改行を入れない
+  - セルの中にタブと改行を入れない。セル内で改行したいときは、数式の中で &CHAR(10)& でつなぐ
+    （例: ="1. Space を押す"&CHAR(10)&"2. → を押す"）
   - 人間が記入するセル（判定・指示・感触・結果・理由）は空にする
 """
 import argparse
@@ -32,11 +33,24 @@ COLUMN_WIDTHS = [50, 200, 80, 200, 240, 240, 60, 240, 20, 360]  # ピクセル
 
 
 def text(s):
-    """文字列を、Sheets がそのまま文字として表示する数式にする。"""
-    s = re.sub(r"[\t\r\n]+", " ", s).strip()
-    if not s:
+    """文字列を、Sheets がそのまま文字として表示する数式にする。
+
+    s の中の改行は、セル内の改行（CHAR(10)）になる。TSV のセルに改行そのものは入れない。
+    """
+    lines = [re.sub(r"[\t\r]+", " ", l).strip() for l in s.split("\n")]
+    lines = [l for l in lines if l]
+    if not lines:
         return ""
-    return '="' + s.replace('"', '""') + '"'
+    return "=" + "&CHAR(10)&".join('"' + l.replace('"', '""') + '"' for l in lines)
+
+
+def step_line(line):
+    """字下げされた箇条書きの 1 行を、セル内の 1 行にする。番号付きは番号を残し、それ以外は「・」を付ける。"""
+    s = line.strip()
+    m = re.match(r"^(\d+)[.)．]\s*(.*)$", s)
+    if m:
+        return f"{m.group(1)}. {m.group(2).strip()}"
+    return "・" + re.sub(r"^[-*+・]\s*", "", s)
 
 
 def section(lines, title_prefix):
@@ -80,9 +94,9 @@ def parse_items(lines):
             if key:
                 cur[key] = m.group(2).strip()
             continue
-        # 箇条書きの続き（字下げされた行）は、直前の欄に足す
+        # 箇条書きの続き（字下げされた行）は、直前の欄に改行して足す（シートではセル内の改行になる）
         if key and line.startswith((" ", "\t")) and line.strip():
-            cur[key] = (cur[key] + " / " + line.strip().lstrip("-*0123456789. ").strip()).strip(" /")
+            cur[key] = (cur[key] + "\n" + step_line(line)).strip("\n")
     return items
 
 
