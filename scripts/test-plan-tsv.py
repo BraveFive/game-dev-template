@@ -11,9 +11,16 @@
   python3 scripts/test-plan-tsv.py docs/test-plans/M3.md --retest 2 --sheet-json 102
 
 貼り付け用（paste）とシート用（sheet）の違い:
-  - paste: 人間が B3 に /approve か /revise を書く。J 列に PR コメントにそのまま貼れる文面が組み立てられる
-  - sheet: 判定は PR へのコメントで行うため B3 は使わない。J 列には結果の行だけが組み立てられ、Claude がそれを読む
-  どちらも、記入漏れなどがあると J 列は「※」で始まる注意書きになる。
+  - paste: 人間が B3 に /approve か /revise を書く。K 列に PR コメントにそのまま貼れる文面が組み立てられる
+  - sheet: 判定は PR へのコメントで行うため B3 は使わない。K 列には結果の行だけが組み立てられ、Claude がそれを読む
+  どちらも、記入漏れなどがあると K 列は「※」で始まる注意書きになる。
+
+列: A ID / B 確認する内容 / C 仕様 / D 前提 / E 操作 / F コマンド / G 期待結果 / H 結果 / I 理由 / K 報告の文面
+
+コマンド列:
+  項目の中のコードブロック（```）の中身を F 列に入れる。人間はセルを選んで Ctrl+C でコピーし、そのまま実行する。
+  複数行のセルをコピーすると Sheets が前後に " を付けるため、コマンドは 1 項目につき 1 行に限る（2 行以上はエラーにする）。
+  E 列では、コードブロックの直前の行の末尾に「（→ コマンド列）」を付ける。
 
 TSV の決まり（このスクリプトを使えない場合に手で作るときも守る）:
   - Claude が書く文字列のセルは、すべて ="..." の数式にする（"01" が 1 に、"1/2" が日付に変わるのを防ぐ）
@@ -28,8 +35,10 @@ import sys
 from pathlib import Path
 
 FIRST_ITEM_ROW = 8  # 項目の 1 行目（7 行目が見出し）
-COLUMNS = 10  # A〜J
-COLUMN_WIDTHS = [50, 200, 80, 200, 240, 240, 60, 240, 20, 360]  # ピクセル
+COLUMNS = 11  # A〜K
+COLUMN_WIDTHS = [50, 200, 80, 200, 240, 240, 240, 60, 240, 20, 360]  # ピクセル
+COMMAND_COL = 5  # F（0 始まり）
+COMMAND_NOTE = "（→ コマンド列）"
 
 
 def text(s):
@@ -71,9 +80,22 @@ def strip_comments(lines):
 
 
 def parse_items(lines):
-    """「人間が確認する項目」の各項目を {id, title, spec, 前提, 操作, 期待結果} で返す。"""
-    items, cur, key = [], None, None
+    """「人間が確認する項目」の各項目を {id, title, spec, 前提, 操作, 期待結果, コマンド} で返す。"""
+    items, cur, key, fence = [], None, None, None
     for line in strip_comments(section(lines, "人間が確認する項目")):
+        # コードブロックの中身はコマンド列に入れ、欄にはその位置を示す 1 行だけを残す
+        fm = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if fence is not None:
+            if fm and fm.group(1)[0] == fence[0] and len(fm.group(1)) >= len(fence):
+                fence = None
+            elif cur is not None and line.strip():
+                cur["コマンド"].append(line.strip())
+            continue
+        if fm and cur is not None:
+            fence = fm.group(1)
+            if key:
+                cur[key] += COMMAND_NOTE
+            continue
         m = re.match(r"^###\s*(\d+)[\s　]+(.*)$", line)
         if m:
             title = m.group(2).strip()
@@ -82,7 +104,7 @@ def parse_items(lines):
             if sm:
                 title, spec = sm.group(1).strip(), sm.group(2).strip()
             cur = {"id": m.group(1).zfill(2), "title": title, "spec": spec,
-                   "前提": "", "操作": "", "期待結果": ""}
+                   "前提": "", "操作": "", "期待結果": "", "コマンド": []}
             items.append(cur)
             key = None
             continue
@@ -97,6 +119,12 @@ def parse_items(lines):
         # 箇条書きの続き（字下げされた行）は、直前の欄に改行して足す（シートではセル内の改行になる）
         if key and line.startswith((" ", "\t")) and line.strip():
             cur[key] = (cur[key] + "\n" + step_line(line)).strip("\n")
+    too_many = [it["id"] for it in items if len(it["コマンド"]) > 1]
+    if too_many:
+        sys.exit("コマンドは 1 項目につき 1 行にしてください（シートのセルからそのままコピーできるようにするため）: "
+                 + ", ".join(too_many))
+    for it in items:
+        it["コマンド"] = it["コマンド"][0] if it["コマンド"] else ""
     return items
 
 
@@ -126,7 +154,7 @@ def parse_retest(lines, round_no):
 
 
 def report_formula(last_row, layout):
-    """J1 に置く、報告の文面を組み立てる数式。
+    """K1 に置く、報告の文面を組み立てる数式。
 
     記入漏れや読めない記号があるときは、「※」の行だけを出す。
     paste では、そのまま貼られても /approve か /revise で始まらないため、Claude は承認や差し戻しとして扱わない。
@@ -138,8 +166,8 @@ def report_formula(last_row, layout):
     return (
         "=ARRAYFORMULA(LET("
         f"id,{rng('A')},"
-        f"r,TRIM({rng('G')}),"
-        f'why,TRIM(SUBSTITUTE({rng("H")},CHAR(10)," ")),'
+        f"r,TRIM({rng('H')}),"
+        f'why,TRIM(SUBSTITUTE({rng("I")},CHAR(10)," ")),'
         "cmd,TRIM(B3),"
         'ok,REGEXMATCH(r,"^[○oO〇]$"),'
         'valid,REGEXMATCH(r,"^[○oO〇×xX✕\\-ー－]$"),'
@@ -170,26 +198,26 @@ def report_formula(last_row, layout):
 def build_rows(title, items, feel, layout, retest_round=None, fixes=None):
     last_row = FIRST_ITEM_ROW + len(items) - 1
     if layout == "paste":
-        howto = "記入方法: B3〜B5 と G・H 列を記入する。J1 を選び Ctrl+Shift+↓ で J 列の文面を選択してコピーし、PR にコメントとして貼り付ける"
+        howto = "記入方法: B3〜B5 と H・I 列を記入する。K1 を選び Ctrl+Shift+↓ で K 列の文面を選択してコピーし、PR にコメントとして貼り付ける。F 列のコマンドは、セルを選んで Ctrl+C でコピーする"
         judge = [text("判定"), "", text("← /approve（承認）か /revise（差し戻し）を書く")]
     else:
-        howto = "記入方法: B4・B5 と G・H 列を記入し、PR に /approve か /revise をコメントする。J 列は Claude が読む内容で、コピーは不要"
+        howto = "記入方法: B4・B5 と H・I 列を記入し、PR に /approve か /revise をコメントする。K 列は Claude が読む内容で、コピーは不要。F 列のコマンドは、セルを選んで Ctrl+C でコピーする"
         judge = [text("判定"), "", text("PR へのコメントで行う（/approve か /revise）")]
     rows = [
-        [text(title), "", "", "", "", "", "", "", "", report_formula(last_row, layout)],
+        [text(title), "", "", "", "", "", "", "", "", "", report_formula(last_row, layout)],
         [text(howto)],
         judge,
         [text("指示"), "", text("← /revise のとき、直してほしいことを書く（任意）")],
         [text("感触"), "", text("← 手触り・テンポ・見た目の感想（任意。下の「感触の確認」の問いも参考に）")],
         [],
-        [text(h) for h in ("ID", "確認する内容", "仕様", "前提", "操作", "期待結果", "結果", "理由")],
+        [text(h) for h in ("ID", "確認する内容", "仕様", "前提", "操作", "コマンド", "期待結果", "結果", "理由")],
     ]
     for it in items:
         content = it["title"]
         if fixes and it["id"] in fixes:
             content += f"（修正: {fixes[it['id']]}）"
         rows.append([text(it["id"]), text(content), text(it["spec"]),
-                     text(it["前提"]), text(it["操作"]), text(it["期待結果"]), "", ""])
+                     text(it["前提"]), text(it["操作"]), text(it["コマンド"]), text(it["期待結果"]), "", ""])
     rows.append([])
     rows.append([text("結果の記号: ○ 期待結果のとおり / × 期待結果と違った / - 確認できなかった（試さなかったときは - にして理由に「未実施」）")])
     rows.append([text("× と - には理由を書く。期待結果と違っても良いと感じたら × にして「こちらの方が良い」と書く")])
@@ -219,22 +247,26 @@ def format_requests(sheet_id, tab_title, n_items, layout):
         {"repeatCell": {"range": grid(sheet_id, 0, 1, 0, 1),
                         "cell": {"userEnteredFormat": {"textFormat": {"bold": True, "fontSize": 12}}},
                         "fields": "userEnteredFormat.textFormat.bold,userEnteredFormat.textFormat.fontSize"}},
-        {"repeatCell": {"range": grid(sheet_id, head, head + 1, 0, 8),
+        {"repeatCell": {"range": grid(sheet_id, head, head + 1, 0, 9),
                         "cell": {"userEnteredFormat": {"textFormat": {"bold": True},
                                                        "backgroundColor": {"red": 0.9, "green": 0.9, "blue": 0.9}}},
                         "fields": "userEnteredFormat.textFormat.bold,userEnteredFormat.backgroundColor"}},
-        {"repeatCell": {"range": grid(sheet_id, first, end, 0, 8),
+        {"repeatCell": {"range": grid(sheet_id, first, end, 0, 9),
                         "cell": {"userEnteredFormat": {"wrapStrategy": "WRAP", "verticalAlignment": "TOP"}},
                         "fields": "userEnteredFormat.wrapStrategy,userEnteredFormat.verticalAlignment"}},
+        # コマンド列は等幅フォントにする（紛らわしい文字を見分けやすくするため）
+        {"repeatCell": {"range": grid(sheet_id, first, end, COMMAND_COL, COMMAND_COL + 1),
+                        "cell": {"userEnteredFormat": {"textFormat": {"fontFamily": "Roboto Mono"}}},
+                        "fields": "userEnteredFormat.textFormat.fontFamily"}},
         # 人間が記入するセルに色を付ける
         {"repeatCell": {"range": grid(sheet_id, 2 if layout == "paste" else 3, 5, 1, 2),
                         "cell": {"userEnteredFormat": {"backgroundColor": input_bg}},
                         "fields": "userEnteredFormat.backgroundColor"}},
-        {"repeatCell": {"range": grid(sheet_id, first, end, 6, 8),
+        {"repeatCell": {"range": grid(sheet_id, first, end, 7, 9),
                         "cell": {"userEnteredFormat": {"backgroundColor": input_bg}},
                         "fields": "userEnteredFormat.backgroundColor"}},
         {"setDataValidation": {
-            "range": grid(sheet_id, first, end, 6, 7),
+            "range": grid(sheet_id, first, end, 7, 8),
             "rule": {"condition": {"type": "ONE_OF_LIST",
                                    "values": [{"userEnteredValue": v} for v in ("○", "×", "-")]},
                      "strict": True, "showCustomUi": True}}},
@@ -283,8 +315,8 @@ def main():
         values = [(row + [""] * COLUMNS)[:COLUMNS] for row in rows]
         json.dump({
             "tab": tab,
-            "range": f"'{tab}'!A1:J{len(values)}",
-            "report_range": f"'{tab}'!J1:J",
+            "range": f"'{tab}'!A1:K{len(values)}",
+            "report_range": f"'{tab}'!K1:K",
             "values": values,
             "requests": format_requests(args.sheet_json, tab, len(items), layout),
         }, sys.stdout, ensure_ascii=False)

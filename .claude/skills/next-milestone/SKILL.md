@@ -39,7 +39,7 @@ description: 自律フェーズ。docs/milestones.md の次のマイルストー
      - 遊び方（操作。入手と起動は「最新の確認依頼コメントのコマンドを実行する」と書く）
      - 試験項目書へのリンクと、結果の報告方法の要約（試験項目書は編集しない。
        シートが URL のときは、シートに記入して `/approve` か `/revise` だけをコメントする。
-       TSV のときは、TSV を Google Sheets に貼り付けて記入し、J 列の文面をコメントする。
+       TSV のときは、TSV を Google Sheets に貼り付けて記入し、K 列の文面をコメントする。
        どちらの場合も、シートを使わずに `×` と `-` の項目だけを直接書いてもよい。書き方の例を 1 つ載せる）
      - 仕様の解釈（Claude が仮に決めた点の一覧）
      - 既知の問題
@@ -83,7 +83,7 @@ git log -1 --oneline
 再試験の確認依頼では、再試験のタブ名（URL のとき）か `M{n}-retest{k}.tsv`（TSV のとき）を案内する。
 
 - URL のとき: `記入用シート: {URL}（タブ「{タブ名}」に記入したら、この PR に /approve か /revise だけをコメントしてください）`
-- TSV のとき: `記入用シート: {M{n}.tsv へのリンク}（「Copy raw file」でコピーし、Google Sheets の A1 に貼り付けて記入。J 列の文面をこの PR にコメントしてください）`
+- TSV のとき: `記入用シート: {M{n}.tsv へのリンク}（「Copy raw file」でコピーし、Google Sheets の A1 に貼り付けて記入。K 列の文面をこの PR にコメントしてください）`
 
 GitHub 上のファイルへのリンクは、コメントに書いたコミット SHA を使った `https://github.com/{owner}/{repo}/blob/{完全な SHA}/...` の形にする。
 
