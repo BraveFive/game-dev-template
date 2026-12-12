@@ -1,5 +1,5 @@
 ## 種類
-<!-- gate:milestone / gate:change / gate:stack / gate:github / なし（対話フェーズの記録） -->
+<!-- gate:milestone / gate:change / gate:stack / gate:github / gate:release / なし（対話フェーズの記録） -->
 
 ## 概要
 <!-- このPRで何ができるようになったか / 何を決めてほしいか（3行以内） -->

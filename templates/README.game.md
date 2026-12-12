@@ -9,8 +9,9 @@
 （ゲームの概要）
 
 ## 開発状況
-<!-- 更新: /kickoff（フェーズのみ）、/plan-milestones（表を作る）、G3 と G4 の承認時に /after-approval -->
+<!-- 更新: /kickoff（フェーズのみ）、/plan-milestones（表を作る）、G3 と G4 の承認時に /after-approval。最新版は /release と、gate:release の承認時に /after-approval -->
 - フェーズ: （docs/milestones.md のフェーズと同じ値）
+- 最新版: なし（版の一覧は [docs/releases.md](docs/releases.md)）
 - 最終更新: YYYY-MM-DD
 
 | マイルストーン | 遊べるようになること | 状態 |

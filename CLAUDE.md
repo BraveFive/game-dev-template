@@ -14,6 +14,7 @@
 | `docs/test-plans/M{n}.tsv` | 人間が Google Sheets に貼り付けて結果を記入する用紙（Claude がシートを作れないとき用）。状態としては扱わない | Claude が `scripts/test-plan-tsv.py` で作成 |
 | `docs/changes/CR-{nnn}.md` | 仕様変更の記録と影響範囲 | Claude が起案し、人間が承認 |
 | `.claude/project.env` | テスト・ビルドのコマンドと、人間がテスト用PCで動作確認するコマンド（G1の承認後に設定） | Claude |
+| `docs/releases.md` | 版番号・タグ・リリースの一覧とリリースノート | `/release` が起案し、`/after-approval` が状態を更新 |
 | `README.md` | ゲームの説明（人間向け）。`/kickoff` で `templates/README.game.md` から作り、開発の進行に合わせて更新する | Claude |
 
 作業を始める前に、必ず `docs/milestones.md` の「フェーズ」を確認する。
@@ -32,7 +33,7 @@ README の記述が仕様書と食い違った場合は、仕様書を正とし�
 | 1-技術選定 | 言語・エンジン・ライブラリを提案し、承認を得る（G1） | `/propose-stack` |
 | 2-GitHub機能選定 | 使う GitHub 機能を提案し、承認を得てから導入する（G2） | `/propose-github` |
 | 3-計画 | マイルストーンに分割し、承認を得る | `/plan-milestones` |
-| 4-実装ループ | 実装 → G3 → 結果の反映 → 必要なら G4 → 次へ | `/next-milestone` → `/review-results` / `/after-approval` |
+| 4-実装ループ | 実装 → G3 → 結果の反映 → 必要なら G4 → 次へ。区切りで版を付ける | `/next-milestone` → `/review-results` / `/after-approval`、`/release` |
 | 5-完了 | すべてのマイルストーンが完了した状態 | — |
 
 対話フェーズの承認は、会話上で人間から明示的に受け取る。
@@ -50,6 +51,7 @@ PR 本文には「人間に判断してほしいこと」を明記し、そこ�
 | `gate:github` | GitHub Actions・ブランチ保護・Secrets 等の追加や変更（G2 の再実施） |
 | `gate:milestone` | マイルストーンの完了。試験項目書による人間の確認（G3） |
 | `gate:change` | 仕様変更。仕様書・計画・試験項目書への影響の確認（G4） |
+| `gate:release` | 版番号とリリースの要否の確認。承認後にタグを打ち、必要ならリリースを作る |
 
 ### 人間からの応答の受け取り方
 GitHub では自分の PR を自分で Approve できない。
@@ -83,13 +85,15 @@ GitHub では自分の PR を自分で Approve できない。
 
 ## 禁止
 - `main` への直接 push、force push、履歴の書き換え
+  （`gate:release` の承認後に `vX.Y.Z` のタグを push するのは禁止に当たらない。既存のタグの打ち直し・削除・移動は禁止）
 - `/approve` を受けていないゲート PR のマージ
 - G2 の承認前に `templates/github/` の内容を `.github/` へ配置すること
 - Secrets や認証情報をファイルに書くこと
 - 自律フェーズ中に `docs/spec.md` を直接書き換えること（必ず CR を経る）
 
 ## ブランチとコミット
-- ブランチ名: `gate/stack`, `gate/github`, `plan`, `m{n}-{短い英語名}`, `cr-{nnn}-{短い英語名}`
+- ブランチ名: `gate/stack`, `gate/github`, `plan`, `m{n}-{短い英語名}`, `cr-{nnn}-{短い英語名}`, `release/vX.Y.Z`
+- 版番号は SemVer（`MAJOR.MINOR.PATCH`）、タグは `vX.Y.Z` とする。版番号は `gate:release` を経ずに決めない
 - コミットメッセージは日本語で書く。1 行目に「何をなぜ変えたか」を書く
 - 1 マイルストーンを 1 PR とすることを基本とする
 - ゲートの確認待ちの間は、次のマイルストーンに着手しない（仕様変更による手戻りを避けるため）
