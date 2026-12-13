@@ -29,7 +29,9 @@ description: フェーズ2（G1）。仕様書から言語・ゲームエンジ�
    - **自律フェーズ（ライブラリ追加など）の場合**: ブランチ `gate/stack` で PR を作り、`gate:stack` ラベルを付けて終了する
 6. 承認されたら次を行う。
    - ADR の「決定」欄を埋め、状態を「承認」にする
-   - `.claude/project.env` に `TEST_CMD` / `BUILD_CMD` / `PLAY_CMD` / `PLAY_SHELL` / `PLAY_DIR` を設定する
+   - `.claude/project.env` に `TEST_CMD` / `BUILD_CMD` / `PLAY_CMD` / `PLAY_SHELL` / `PLAY_DIR` / `VERSION_FILES` を設定する
+     - `VERSION_FILES` は、エンジンやビルドツールが版番号を読むファイル（例: `Cargo.toml`、`package.json`、`project.godot`）。
+       版番号は `0.0.0` にしておく（最初の版は `/release` が決める）
      - `TEST_CMD` は数十秒以内に終わるものにする。Stop フックが毎回実行するため
      - `PLAY_CMD` は、対象OSの標準シェル（`PLAY_SHELL`）で、ビルドから起動までを 1 行で行うものにする
      - `PLAY_DIR`（テスト用PCでの clone 先）は人間に聞いて決める
