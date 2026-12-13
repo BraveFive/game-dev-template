@@ -11,6 +11,7 @@ tools: Read, Write, Glob, Grep
 - `docs/milestones.md`（指定されたマイルストーン M{n} の詳細）
 - `docs/test-plans/_template.md` と、過去の `docs/test-plans/M*.md`（書式と重複の確認のため）
 - 承認済みの `docs/changes/CR-*.md`
+- `docs/ui/README.md`（画面の見た目を確認する項目の期待結果に使う。`docs/ui/snapshot/` は読まなくてよい。仕様書と食い違う場合は仕様書を正とする）
 - 自動テストのファイル名とテスト名（「自動確認済み」を判定するため。テストの中身と実装コードは読まない）
 
 **実装コードは読まない。** 実装に合わせて期待結果を書くと、仕様とのずれを見逃すためである。

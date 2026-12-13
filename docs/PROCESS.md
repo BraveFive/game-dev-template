@@ -11,9 +11,10 @@ Claude Code にゲーム開発を任せるための進め方です。
 ```text
 ┌─ 対話フェーズ（最初に一度だけ、まとめて座って進める）───────────┐
 │ 0 /kickoff          仕様書 docs/spec.md を対話で作る              │
-│ 1 /propose-stack    G1 言語・エンジンの提案 → 人間が選ぶ          │
-│ 2 /propose-github   G2 使う GitHub 機能の提案 → 人間が選ぶ        │
-│ 3 /plan-milestones  マイルストーン分割 → 人間が承認               │
+│ 1 /design-ui        画面を Claude の Design でモックアップにする  │
+│ 2 /propose-stack    G1 言語・エンジンの提案 → 人間が選ぶ          │
+│ 3 /propose-github   G2 使う GitHub 機能の提案 → 人間が選ぶ        │
+│ 4 /plan-milestones  マイルストーン分割 → 人間が承認               │
 └──────────────────────────────────────────────┘
 ┌─ 自律フェーズ（人間は通知が来たときだけ応答する）──────────────┐
 │ /next-milestone  実装 → テスト → 試験項目書 → G3 の PR            │
@@ -35,6 +36,7 @@ Claude Code にゲーム開発を任せるための進め方です。
 | G3 の通知 | PR の「【Claude】確認をお願いします」コメントのコマンドをテスト用PCに貼り付けて実行し（ビルドして起動する）、記入用シートに結果を書きながら遊び、`/approve` か `/revise` をコメントする（下の手順）。試験項目書の編集とコミットは不要 |
 | G4 の通知 | 仕様変更の内容と影響範囲を読み、`/approve` か `/revise` をコメントする |
 | G1・G2 の再実施の通知 | 提案を読み、`/approve` か `/revise` をコメントする |
+| UI の見た目を変えたいとき | Claude Code で `/design-ui` を実行し、変えたいことを伝える。Claude が作り直したデザインを確認し、届いた `gate:change` の PR に `/approve` か `/revise` をコメントする（実装中のマイルストーンがあるときは、その G3 の PR が出るまで待つ） |
 | 区切りをつけたいとき | Claude Code で `/release` を実行する。届いた `gate:release` の PR で版番号・リリースの要否・リリースノートを確認し、`/approve` か `/revise` をコメントする |
 | 配布物の添付の通知 | テスト用PCでコメントのコマンドを実行して配布物を作り、下書きのリリースに添付して公開する |
 
@@ -105,6 +107,8 @@ Claude がローカルのあなたの認証で PR を作ると、PR の作成者
 - Claude Code（auto mode が使えるプラン・設定）
 - Git と GitHub CLI（`gh auth login` 済み）
 - `jq`（フックとラベル作成スクリプトで使用。なくてもフックは動きます）
+- UI デザイン（フェーズ 1）に Claude の Design を使う場合は、claude.ai にログインした Claude Code（デスクトップアプリなど）。
+  使えない環境では、ローカルの HTML で作るか、このフェーズをスキップするかを選べます
 
 ### 2. テンプレートとして登録する（初回のみ）
 1. このフォルダの内容を GitHub の新しいリポジトリに push する
@@ -116,13 +120,46 @@ Claude がローカルのあなたの認証で PR を作ると、PR の作成者
 3. 権限モードを auto にする（Shift+Tab で切り替え）
 4. `/kickoff 作りたいゲームの説明` を実行する
 
-以降は Claude の質問に答えていけば、フェーズ 3 の終わりまで進みます。
+以降は Claude の質問に答えていけば、フェーズ 4 の終わりまで進みます。
 
 ### 4. テスト用PCを準備する（G1 の後）
 G3 では、配布されたビルドではなく、対象OSのテスト用PCで自分でビルドしたものを遊びます。
 署名のない実行ファイルをダウンロードして起動すると、SmartScreen やセキュリティソフトに止められやすいためです。
 
 準備の手順は、G1 の後に Claude が `README.md` の「テスト用PCの準備」に書きます。
+
+### 5. 古いテンプレートで作ったゲームに `/design-ui` を導入する
+`/design-ui` がない頃のテンプレートで作ったゲームでも、後から導入してデザインを作れます。
+フェーズ「1-UIデザイン」が加わってフェーズ番号が 1 つずつずれたため、ファイルの取り込みと番号の書き換えを一緒に行います。
+
+1. ゲームのリポジトリで Claude Code を起動し、確認待ちのゲート PR と実装中のマイルストーンがないときに、次を頼む
+   （`<テンプレートのURL>` はこのテンプレートのリポジトリの URL）
+
+   ```text
+   <テンプレートのURL> の main から /design-ui を導入して。docs/PROCESS.md の「古いテンプレートで作ったゲームに /design-ui を導入する」の手順に従って
+   ```
+
+2. Claude は、ブランチ `chore/import-design-ui` で次を行い、PR を作る
+   - テンプレートを `template` という名前のリモートとして追加して fetch し、次のファイルを `git checkout template/main -- <パス>` で取り込む
+     - `.claude/skills/design-ui/`
+     - `CLAUDE.md`、`docs/PROCESS.md`、`docs/changes/_template.md`
+     - `.claude/skills/` の `kickoff` `propose-stack` `propose-github` `plan-milestones` `after-approval` `resume` `next-milestone` の `SKILL.md`（`release` がすでにあれば、それも。フェーズ番号が変わっているため）
+     - `.claude/agents/change-impact-analyzer.md`、`.claude/agents/test-plan-writer.md`
+     - `/release` がまだないリポジトリでは、`CLAUDE.md` などに含まれる `/release` の記述は導入しない（`/release` を一緒に導入するかは人間に聞く）
+   - ゲームのリポジトリでこれらのファイルを独自に変えていた場合は、上書きせず、差分を人間に示して統合する
+   - `docs/milestones.md` と `README.md` のフェーズの値を、次の表で書き換える（`docs/milestones.md` の「フェーズの値」の行も新しい一覧にする）
+
+     | 旧 | 新 |
+     |----|----|
+     | `1-技術選定` | `2-技術選定` |
+     | `2-GitHub機能選定` | `3-GitHub機能選定` |
+     | `3-計画` | `4-計画` |
+     | `4-実装ループ` | `5-実装ループ` |
+     | `5-完了` | `6-完了` |
+
+   - リモート `template` を削除する
+3. PR の差分を確認し、会話で承認する。Claude がマージする
+4. `/design-ui` を実行する。実装ループ中なので「B. 変える」の手順になり、実装済みの画面を元に、要望を聞いてデザインを作る
 
 ## 承認後の再開方法（G2 で選びます）
 
@@ -145,6 +182,7 @@ G3 では、配布されたビルドではなく、対象OSのテスト用PCで�
 | 終了時の品質確認 | `.claude/hooks/check-before-stop.sh` | テストが通るまで作業を終わらせない（ゲート待ちの場合と、回数上限を超えた場合を除く） |
 | 危険な操作の禁止 | `.claude/settings.json` の `deny` | force push や main への直接 push などを、指示に関係なく禁止する |
 | 状態 | `docs/` | 仕様書・決定記録・マイルストーン・試験項目書・仕様変更記録・リリースの記録 |
+| UI デザイン | `docs/ui/` | `/design-ui` で作った画面のモックアップの記録。アーティファクトへのリンクと、GitHub Actions 上の Claude も読めるように承認時のファイルの写しを置く |
 | 記入用シート | `scripts/test-plan-tsv.py` | 試験項目書から、結果を記入する Google Sheets の中身を作る。方式 A では Claude がシートを作る値と書式、方式 B では人間が貼り付ける TSV（python3 が必要） |
 | ゲームの説明 | `README.md`（雛形は `templates/README.game.md`） | 概要・開発状況・遊び方・テスト用PCの準備。`/kickoff` で差し替え、開発の進行に合わせて Claude が更新する |
 | GitHub の雛形 | `templates/github/` | G2 で承認されたものだけを `.github/` に配置する |
