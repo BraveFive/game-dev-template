@@ -11,9 +11,10 @@ Claude Code にゲーム開発を任せるための進め方です。
 ```text
 ┌─ 対話フェーズ（最初に一度だけ、まとめて座って進める）───────────┐
 │ 0 /kickoff          仕様書 docs/spec.md を対話で作る              │
-│ 1 /propose-stack    G1 言語・エンジンの提案 → 人間が選ぶ          │
-│ 2 /propose-github   G2 使う GitHub 機能の提案 → 人間が選ぶ        │
-│ 3 /plan-milestones  マイルストーン分割 → 人間が承認               │
+│ 1 /design-ui        画面を Claude の Design でモックアップにする  │
+│ 2 /propose-stack    G1 言語・エンジンの提案 → 人間が選ぶ          │
+│ 3 /propose-github   G2 使う GitHub 機能の提案 → 人間が選ぶ        │
+│ 4 /plan-milestones  マイルストーン分割 → 人間が承認               │
 └──────────────────────────────────────────────┘
 ┌─ 自律フェーズ（人間は通知が来たときだけ応答する）──────────────┐
 │ /next-milestone  実装 → テスト → 試験項目書 → G3 の PR            │
@@ -79,6 +80,8 @@ Claude がローカルのあなたの認証で PR を作ると、PR の作成者
 - Claude Code（auto mode が使えるプラン・設定）
 - Git と GitHub CLI（`gh auth login` 済み）
 - `jq`（フックとラベル作成スクリプトで使用。なくてもフックは動きます）
+- UI デザイン（フェーズ 1）に Claude の Design を使う場合は、claude.ai にログインした Claude Code（デスクトップアプリなど）。
+  使えない環境では、ローカルの HTML で作るか、このフェーズをスキップするかを選べます
 
 ### 2. テンプレートとして登録する（初回のみ）
 1. このフォルダの内容を GitHub の新しいリポジトリに push する
@@ -90,7 +93,7 @@ Claude がローカルのあなたの認証で PR を作ると、PR の作成者
 3. 権限モードを auto にする（Shift+Tab で切り替え）
 4. `/kickoff 作りたいゲームの説明` を実行する
 
-以降は Claude の質問に答えていけば、フェーズ 3 の終わりまで進みます。
+以降は Claude の質問に答えていけば、フェーズ 4 の終わりまで進みます。
 
 ### 4. テスト用PCを準備する（G1 の後）
 G3 では、配布されたビルドではなく、対象OSのテスト用PCで自分でビルドしたものを遊びます。
@@ -119,6 +122,7 @@ G3 では、配布されたビルドではなく、対象OSのテスト用PCで�
 | 終了時の品質確認 | `.claude/hooks/check-before-stop.sh` | テストが通るまで作業を終わらせない（ゲート待ちの場合と、回数上限を超えた場合を除く） |
 | 危険な操作の禁止 | `.claude/settings.json` の `deny` | force push や main への直接 push などを、指示に関係なく禁止する |
 | 状態 | `docs/` | 仕様書・決定記録・マイルストーン・試験項目書・仕様変更記録 |
+| UI デザイン | `docs/ui/` | `/design-ui` で作った画面のモックアップの記録。アーティファクトへのリンクと、GitHub Actions 上の Claude も読めるように承認時のファイルの写しを置く |
 | 記入用シート | `scripts/test-plan-tsv.py` | 試験項目書から、結果を記入する Google Sheets の中身を作る。方式 A では Claude がシートを作る値と書式、方式 B では人間が貼り付ける TSV（python3 が必要） |
 | ゲームの説明 | `README.md`（雛形は `templates/README.game.md`） | 概要・開発状況・遊び方・テスト用PCの準備。`/kickoff` で差し替え、開発の進行に合わせて Claude が更新する |
 | GitHub の雛形 | `templates/github/` | G2 で承認されたものだけを `.github/` に配置する |

@@ -1,6 +1,6 @@
 ---
 name: propose-github
-description: フェーズ2（G2）。このプロジェクトで使う GitHub 機能（Actions・ラベル・ブランチ保護・Secrets 等）を提案し、承認されたものだけを導入する。GitHub 設定の追加・変更が必要になったときにも使う。
+description: フェーズ3（G2）。このプロジェクトで使う GitHub 機能（Actions・ラベル・ブランチ保護・Secrets 等）を提案し、承認されたものだけを導入する。GitHub 設定の追加・変更が必要になったときにも使う。
 ---
 
 # GitHub 機能選定（G2）
@@ -32,12 +32,12 @@ GitHub の機能は、承認されるまで一切導入しない。`templates/gi
    - 雛形の Actions のバージョンは、Web で最新版を確認して更新する
 
 3. 人間に判断を求める。
-   - **対話フェーズ（フェーズ 2）の場合**: 表を提示し、AskUserQuestion（multiSelect）で採用する機能を選んでもらう
+   - **対話フェーズ（フェーズ 3）の場合**: 表を提示し、AskUserQuestion（multiSelect）で採用する機能を選んでもらう
    - **自律フェーズの場合**: ブランチ `gate/github` で PR を作り、`gate:github` ラベルを付けて終了する
 4. 承認された機能だけを導入する。
    - `templates/github/` から `.github/` へコピーし、プロジェクトに合わせて書き換える
    - ラベルは `scripts/setup-labels.sh` で作成する
    - ブランチ保護は `gh api` で設定するか、人間に設定手順を示す（権限が足りない場合）
    - Secrets の登録と GitHub App のインストールは、人間が行う作業として手順を示す。Claude は値を扱わない
-5. ADR に決定を記録し、PR をマージする。フェーズを `3-計画` にする（対話フェーズの場合）。
+5. ADR に決定を記録し、PR をマージする。フェーズを `4-計画` にする（対話フェーズの場合）。
 6. 導入後に CI が一度通ることを確認する。
