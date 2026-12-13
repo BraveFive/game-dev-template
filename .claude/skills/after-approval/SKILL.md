@@ -41,7 +41,8 @@ description: 自律フェーズ。ゲート PR にリポジトリオーナーが
 **`gate:change`**
 - CR の状態を「承認」にし、`docs/spec.md` の版を上げる
 - 影響範囲の表に従って、`docs/milestones.md` と未実施の試験項目書を更新する
-- CR の影響範囲に UI デザインがあれば、`docs/ui/` を更新する（Design が使える環境ではアーティファクトも直して写しを取り直す。使えない環境では写しと `docs/ui/README.md` を直接直し、アーティファクトが古いことを README に書く）
+- CR の影響範囲に UI デザインがあり、CR の PR に `docs/ui/` の更新が含まれていなければ（`/design-ui` を経ていない CR）、`docs/ui/` を更新する。
+  Design が使える環境ではアーティファクトも直して写しを取り直す。使えない環境では写しと `docs/ui/README.md` を直接直し、アーティファクトが古いことを README に書く
 - 確認待ちのマイルストーン PR があれば、影響する試験項目に注記する
 - 確認待ちの PR がなければ、`/next-milestone` を開始する
 

@@ -12,7 +12,7 @@
 | `docs/milestones.md` | 現在のフェーズと、マイルストーンの一覧・状態 | Claude |
 | `docs/test-plans/M{n}.md` | 試験項目書。結果は人間が PR コメントで報告し、Claude が転記する | test-plan-writer が作成、Claude が転記 |
 | `docs/test-plans/M{n}.tsv` | 人間が Google Sheets に貼り付けて結果を記入する用紙（Claude がシートを作れないとき用）。状態としては扱わない | Claude が `scripts/test-plan-tsv.py` で作成 |
-| `docs/ui/` | UI デザインの記録（アーティファクトへのリンク・承認時の写し・スタイル）。実装の参考資料で、仕様書と食い違えば仕様書を正とする | `/design-ui` で Claude が作成し、人間が承認 |
+| `docs/ui/` | UI デザインの記録（アーティファクトへのリンク・承認時の写し・スタイル）。実装の参考資料で、仕様書と食い違えば仕様書を正とする | `/design-ui` で Claude が作成し、人間が承認。実装ループ中の変更は `/design-ui` で CR を経る |
 | `docs/changes/CR-{nnn}.md` | 仕様変更の記録と影響範囲 | Claude が起案し、人間が承認 |
 | `.claude/project.env` | テスト・ビルドのコマンドと、人間がテスト用PCで動作確認するコマンド（G1の承認後に設定） | Claude |
 | `docs/releases.md` | 版番号・タグ・リリースの一覧とリリースノート | `/release` が起案し、`/after-approval` が状態を更新 |
@@ -35,7 +35,7 @@ README の記述が仕様書と食い違った場合は、仕様書を正とし�
 | 2-技術選定 | 言語・エンジン・ライブラリを提案し、承認を得る（G1） | `/propose-stack` |
 | 3-GitHub機能選定 | 使う GitHub 機能を提案し、承認を得てから導入する（G2） | `/propose-github` |
 | 4-計画 | マイルストーンに分割し、承認を得る | `/plan-milestones` |
-| 5-実装ループ | 実装 → G3 → 結果の反映 → 必要なら G4 → 次へ。区切りで版を付ける | `/next-milestone` → `/review-results` / `/after-approval`、`/release` |
+| 5-実装ループ | 実装 → G3 → 結果の反映 → 必要なら G4 → 次へ。区切りで版を付ける。人間の依頼で UI デザインを変える | `/next-milestone` → `/review-results` / `/after-approval`、`/release`、`/design-ui` |
 | 6-完了 | すべてのマイルストーンが完了した状態 | — |
 
 対話フェーズの承認は、会話上で人間から明示的に受け取る。
