@@ -58,6 +58,9 @@ PARAM_HEADER = ["ID", "名前", "初期値", "単位", "備考"]
 CONTROL_HEADER = ["場面", "操作", "キーボード", "ゲームパッド", "結果"]
 TRANSITION_HEADER = ["遷移元", "操作・条件", "遷移先"]
 CR_STATES = {"提案中", "承認", "却下"}
+# フェーズは番号ではなく名前で判定する（テンプレートの改修で番号が変わることがあるため）
+PHASES = ["仕様策定", "UIデザイン", "技術選定", "GitHub機能選定", "計画", "実装ループ", "完了"]
+PHASE_PLAN, PHASE_LOOP = PHASES.index("計画"), PHASES.index("実装ループ")
 OPEN_STATES = {"未着手", "実装中", "修正中"}
 DONE_STATES = {"確認待ち", "完了"}
 # 実装・テストの参照を探すときに読まないもの
@@ -605,6 +608,8 @@ def check_diff(root, base, lint):
     if not old.approved:
         return  # 承認前（/kickoff の途中）は、CR の手続きの対象外
     p = SPEC_PATH
+    pr = phase_rank(load_milestones(root)[0])
+    dialogue = pr is not None and pr < PHASE_LOOP  # 対話フェーズは、人間の承認を得て直接書き換えてよい（CR は不要）
 
     # 番号と ID が消えていない
     for num, osec in old.sections.items():
@@ -638,11 +643,13 @@ def check_diff(root, base, lint):
         if cr.status == "却下":
             continue
         active.append(cr)
-        if not cr.changes:
-            lint.error(cr.path, 0, "「### 変更 1（spec x.x）」の形の変更がない")
         for ch in cr.changes:
             _check_change(cr, ch, old, new, lint)
 
+    if changed and dialogue and not active:
+        if old.version and new.version and not new.version > old.version:
+            lint.warn(p, 0, "対話フェーズで仕様書を書き換えたら、人間の承認を得て版を上げる（例: 1.1（承認: YYYY-MM-DD））")
+        return
     if changed and not active:
         lint.error(p, 0, f"仕様書が変わっている（spec {', '.join(changed)}）のに、このブランチに CR（{CHANGES_DIR}/CR-nnn-*.md）がない")
     elif changed:
@@ -722,9 +729,10 @@ def load_milestones(root):
     return phase, ms
 
 
-def phase_number(phase):
-    m = re.match(r"(\d+)", phase or "")
-    return int(m.group(1)) if m else None
+def phase_rank(phase):
+    """フェーズの順位（PHASES の位置）。不明なら None。"""
+    name = re.sub(r"^\d+-", "", phase or "")
+    return PHASES.index(name) if name in PHASES else None
 
 
 class Plan:
@@ -835,6 +843,7 @@ def check_refs(root, spec, lint):
     docs = [MILESTONES_PATH]
     docs += sorted(f"{PLANS_DIR}/{p.name}" for p in (Path(root) / PLANS_DIR).glob("M*.md"))
     docs += sorted(f"{CHANGES_DIR}/{p.name}" for p in (Path(root) / CHANGES_DIR).glob("CR-*.md"))
+    docs += sorted(f"docs/ui/{p.name}" for p in (Path(root) / "docs/ui").glob("*.md"))
     targets = [(f, "docs") for f in docs] + [(f, "code") for f in code_files(root)]
     for f, kind in targets:
         text = read_text(Path(root) / f)
@@ -894,7 +903,7 @@ def is_due(cov):
 def check_trace(root, spec, lint, focus=None):
     env = load_env(root)
     phase, ms = load_milestones(root)
-    pn = phase_number(phase)
+    pr = phase_rank(phase)
     check_refs(root, spec, lint)
     ids = {m.id for m in ms}
     if focus:
@@ -912,7 +921,7 @@ def check_trace(root, spec, lint, focus=None):
                 lint.warn(MILESTONES_PATH, m.line, f"{m.id} の {a} は、対象仕様の節に含まれていない")
 
     # 割り当て
-    if ms and (pn is None or pn >= 3):
+    if ms and (pr is None or pr >= PHASE_PLAN):
         for sec in behavior_sections(spec):
             if sec.children:
                 continue
@@ -1100,8 +1109,8 @@ def run(argv=None):
     lint = Lint()
     if args.hook:
         phase, _ = load_milestones(root)
-        pn = phase_number(phase)
-        if pn is None or pn == 0:
+        pr = phase_rank(phase)
+        if pr is None or pr == 0:
             return 0  # 仕様策定中は /kickoff が明示的に実行する
         spec = load_spec(root, lint)
         if spec is not None:
@@ -1109,7 +1118,7 @@ def run(argv=None):
             rc, branch = git(root, "branch", "--show-current")
             if branch.strip() not in ("", "main") and git(root, "rev-parse", "--verify", "-q", "main")[0] == 0:
                 check_diff(root, "main", lint)
-            if pn >= 3:
+            if pr >= PHASE_PLAN:
                 check_trace(root, spec, lint)
         return _finish(lint)
 

@@ -99,7 +99,7 @@ SPEC = textwrap.dedent("""\
 MILESTONES = textwrap.dedent("""\
     # マイルストーン
 
-    - フェーズ: 4-実装ループ
+    - フェーズ: 5-実装ループ
     - 現在のマイルストーン: M1
 
     ## 一覧
@@ -339,6 +339,21 @@ class DiffMode(unittest.TestCase):
         rc, out = self.repo.lint("--diff", "main")
         self.assertEqual(rc, 0, out)
 
+    def test_dialogue_phase_needs_no_cr(self):
+        self.repo.write("docs/milestones.md", MILESTONES.format(m1="未着手").replace("5-実装ループ", "1-UIデザイン"))
+        self.repo.write("docs/spec.md", SPEC.replace("ロゴを出す。", "ロゴと開始ボタンを出す。"))
+        rc, out = self.repo.lint("--diff", "main")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("版を上げる", out)
+        self.repo.write("docs/spec.md", self.repo.read("docs/spec.md").replace("版: 1.0（承認: 2027-01-05）", "版: 1.1（承認: 2027-01-06）"))
+        rc, out = self.repo.lint("--diff", "main")
+        self.assertNotIn("版を上げる", out)
+
+    def test_cr_without_spec_change(self):
+        self.repo.write("docs/changes/CR-002-ui.md", "- 状態: 提案中\n## 変更内容\n仕様書の変更なし。docs/ui/ のみ\n")
+        rc, out = self.repo.lint("--diff", "main")
+        self.assertEqual(rc, 0, out)
+
     def test_unapproved_base_is_skipped(self):
         run_git(self.repo.root, "checkout", "-q", "main")
         self.repo.write("docs/spec.md", SPEC.replace("版: 1.0（承認: 2027-01-05）", "版: 0.1（未承認）"))
@@ -447,6 +462,14 @@ class TraceMode(unittest.TestCase):
         self.assertIn("- AC-4.1-01 ジャンプの高さ（テストの結果報告にない）", out)
         self.assertNotIn("AC-2.2-01", out)
         self.assertIn("- I-01", out)
+
+
+class Phase(unittest.TestCase):
+    def test_rank_by_name(self):
+        self.assertEqual(sl.phase_rank("5-実装ループ"), sl.PHASE_LOOP)
+        self.assertEqual(sl.phase_rank("4-実装ループ"), sl.PHASE_LOOP)  # 番号の古いテンプレート
+        self.assertEqual(sl.phase_rank("4-計画"), sl.PHASE_PLAN)
+        self.assertIsNone(sl.phase_rank("不明"))
 
 
 class HookMode(unittest.TestCase):
