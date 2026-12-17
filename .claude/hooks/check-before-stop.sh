@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Stop フック: テストが通っていない状態で作業を終えようとしたら差し戻す。
+# Stop フック: テストか仕様書の検査が通っていない状態で作業を終えようとしたら差し戻す。
+#
+# 検査は 2 つ。TEST_CMD（ゲームのテスト）と、scripts/spec-lint.py --hook（仕様書と実装の整合性）。
+# spec-lint はフェーズとブランチに応じて検査を選ぶ（仕様策定中は何もしない）。python3 がなければ実行しない。
 #
 # 作業の終了を許可する条件（上から順に判定する）
-#   1. TEST_CMD が未設定（対話フェーズや、技術選定の前）
+#   1. TEST_CMD が未設定で、spec-lint も実行できない
 #   2. 現在のブランチにゲート PR がある（人間の確認待ちで止まるのは正しい動作）
-#   3. 前回テストが通ったときから、作業ツリーが変わっていない
-#   4. テストが通った
+#   3. 前回検査が通ったときから、作業ツリーが変わっていない
+#   4. 検査が通った（TEST_CMD を先に実行する。spec-lint が TEST_REPORT を読むため）
 #   5. 差し戻しの回数が MAX_STOP_RETRIES を超えた（無限ループの防止。人間に警告を出す）
 #
 # exit 2 + stderr で、Claude に理由を返して作業を続けさせる。
@@ -26,8 +29,13 @@ MAX_STOP_RETRIES=5
 # shellcheck source=/dev/null
 [ -f .claude/project.env ] && . .claude/project.env
 
-# 1. テストコマンドが未設定
-[ -z "$TEST_CMD" ] && exit 0
+LINT_CMD=""
+if [ -f scripts/spec-lint.py ] && command -v python3 >/dev/null 2>&1; then
+  LINT_CMD="python3 scripts/spec-lint.py --hook"
+fi
+
+# 1. 実行する検査がない
+[ -z "$TEST_CMD" ] && [ -z "$LINT_CMD" ] && exit 0
 
 # Stop フックの差し戻しで続行中かどうか
 if command -v jq >/dev/null 2>&1; then
@@ -46,7 +54,7 @@ if command -v gh >/dev/null 2>&1; then
   fi
 fi
 
-# 3. 前回テストが通ったときから、作業ツリーが変わっていない
+# 3. 前回検査が通ったときから、作業ツリーが変わっていない
 fingerprint() {
   git rev-parse HEAD 2>/dev/null
   git diff HEAD 2>/dev/null
@@ -61,8 +69,14 @@ else
   FP=""
 fi
 
-# 4. テストを実行する
-if bash -c "$TEST_CMD" >"$LOG_FILE" 2>&1; then
+# 4. 検査を実行する
+FAILED_CMD=""
+if [ -n "$TEST_CMD" ] && ! bash -c "$TEST_CMD" >"$LOG_FILE" 2>&1; then
+  FAILED_CMD="$TEST_CMD"
+elif [ -n "$LINT_CMD" ] && ! $LINT_CMD >"$LOG_FILE" 2>&1; then
+  FAILED_CMD="$LINT_CMD"
+fi
+if [ -z "$FAILED_CMD" ]; then
   [ -n "$FP" ] && echo "$FP" > "$GREEN_FILE"
   echo 0 > "$RETRY_FILE"
   exit 0
@@ -73,7 +87,7 @@ RETRIES=$((RETRIES + 1))
 echo "$RETRIES" > "$RETRY_FILE"
 if [ "$RETRIES" -gt "$MAX_STOP_RETRIES" ]; then
   echo 0 > "$RETRY_FILE"
-  MSG="テストが ${MAX_STOP_RETRIES} 回続けて修正できなかったため、作業を止めました。ログ: ${LOG_FILE}"
+  MSG="テストか仕様書の検査が ${MAX_STOP_RETRIES} 回続けて修正できなかったため、作業を止めました。ログ: ${LOG_FILE}"
   if command -v jq >/dev/null 2>&1; then
     jq -n --arg m "$MSG" '{systemMessage: $m}'
   else
@@ -83,9 +97,14 @@ if [ "$RETRIES" -gt "$MAX_STOP_RETRIES" ]; then
 fi
 
 {
-  echo "テストが失敗しています（${RETRIES}/${MAX_STOP_RETRIES} 回目）。修正してから作業を終えてください。"
+  if [ "$FAILED_CMD" = "$LINT_CMD" ]; then
+    echo "仕様書と実装の整合性の検査（spec-lint）が失敗しています（${RETRIES}/${MAX_STOP_RETRIES} 回目）。修正してから作業を終えてください。"
+    echo "仕様書の変更が必要なら、仕様書を直接直さず CR（gate:change）を起案してください。"
+  else
+    echo "テストが失敗しています（${RETRIES}/${MAX_STOP_RETRIES} 回目）。修正してから作業を終えてください。"
+  fi
   echo "修正できない原因（仕様の矛盾、環境の問題など）であれば、ゲート PR を作成して人間の判断を仰いでください。"
-  echo "--- ${TEST_CMD} の出力（末尾 40 行）---"
+  echo "--- ${FAILED_CMD} の出力（末尾 40 行）---"
   tail -n 40 "$LOG_FILE"
 } >&2
 exit 2
