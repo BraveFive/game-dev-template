@@ -13,6 +13,8 @@
 | `docs/test-plans/M{n}.md` | 試験項目書。結果は人間が PR コメントで報告し、Claude が転記する | test-plan-writer が作成、Claude が転記 |
 | `docs/test-plans/M{n}.tsv` | 人間が Google Sheets に貼り付けて結果を記入する用紙（Claude がシートを作れないとき用）。状態としては扱わない | Claude が `scripts/test-plan-tsv.py` で作成 |
 | `docs/ui/` | UI デザインの記録（アーティファクトへのリンク・承認時の写し・スタイル）。実装の参考資料で、仕様書と食い違えば仕様書を正とする | `/design-ui` で Claude が作成し、人間が承認。実装ループ中の変更は `/design-ui` で CR を経る |
+| `docs/ui/design.json`・`docs/ui/reference/` | デザインの HTML を実測した、エンジンに依存しないデータと正解画像。手で編集しない | `scripts/ui-design.py extract` |
+| `docs/ui/pending.json` | 実装にまだ反映していないデザインの要素。空になるのが目標 | CR で足し、反映したら Claude が消す |
 | `docs/changes/CR-{nnn}.md` | 仕様変更の記録と影響範囲 | Claude が起案し、人間が承認 |
 | `.claude/project.env` | テスト・ビルドのコマンドと、人間がテスト用PCで動作確認するコマンド（G1の承認後に設定） | Claude |
 | `docs/releases.md` | 版番号・タグ・リリースの一覧とリリースノート | `/release` が起案し、`/after-approval` が状態を更新 |
@@ -79,6 +81,7 @@ Stop フックが `--hook` で毎回実行し、エラーがあれば作業を�
 - 受け入れテストは、実装の前に `acceptance-test-writer` が書く。テスト名に AC の ID を入れる
 - パラメータの値は `PARAMS_FILE` に置き、実装に直接書かない
 - 機械で確かめられないもの（AC のない節、`【人間判断】`、自動テストのない AC、仕様の解釈）は、`spec-lint --human-list` の一覧を試験項目書に必ず載せる
+- UI の見た目は `docs/ui/design.json` を使って実装し、`scripts/ui-design.py check` で照合する（`design.json` がある場合。仕様書と食い違えば仕様書を正とする）
 - spec-lint を通すために、仕様書を CR なしに書き換えたり、受け入れテストの期待値を変えたりしない
 
 ## 自律で進めてよいこと

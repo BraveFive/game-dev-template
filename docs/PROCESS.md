@@ -109,6 +109,7 @@ Claude がローカルのあなたの認証で PR を作ると、PR の作成者
 - `jq`（フックとラベル作成スクリプトで使用。なくてもフックは動きます）
 - UI デザイン（フェーズ 1）に Claude の Design を使う場合は、claude.ai にログインした Claude Code（デスクトップアプリなど）。
   使えない環境では、ローカルの HTML で作るか、このフェーズをスキップするかを選べます
+- Python 3 と、Chrome・Chromium・Edge のどれか（デザインの HTML から寸法を測るために使用。なくても進められますが、デザインとの照合はできません）
 
 ### 2. テンプレートとして登録する（初回のみ）
 1. このフォルダの内容を GitHub の新しいリポジトリに push する
@@ -141,7 +142,7 @@ G3 では、配布されたビルドではなく、対象OSのテスト用PCで�
 
 2. Claude は、ブランチ `chore/import-design-ui` で次を行い、PR を作る
    - テンプレートを `template` という名前のリモートとして追加して fetch し、次のファイルを `git checkout template/main -- <パス>` で取り込む
-     - `.claude/skills/design-ui/`
+     - `.claude/skills/design-ui/`、`scripts/ui-design.py`
      - `CLAUDE.md`、`docs/PROCESS.md`、`docs/changes/_template.md`
      - `.claude/skills/` の `kickoff` `propose-stack` `propose-github` `plan-milestones` `after-approval` `resume` `next-milestone` の `SKILL.md`（`release` がすでにあれば、それも。フェーズ番号が変わっているため）
      - `.claude/agents/change-impact-analyzer.md`、`.claude/agents/test-plan-writer.md`
@@ -160,6 +161,8 @@ G3 では、配布されたビルドではなく、対象OSのテスト用PCで�
    - リモート `template` を削除する
 3. PR の差分を確認し、会話で承認する。Claude がマージする
 4. `/design-ui` を実行する。実装ループ中なので「B. 変える」の手順になり、実装済みの画面を元に、要望を聞いてデザインを作る
+   - `docs/ui/design.json` を実装に移す仕組み（生成と照合）は、G1 で作られていない。使いたい場合は、`/propose-stack` の手順 6 の
+     該当部分をマイルストーンの作業として加えるよう Claude に頼む
 
 ## 承認後の再開方法（G2 で選びます）
 
@@ -188,6 +191,7 @@ G3 では、配布されたビルドではなく、対象OSのテスト用PCで�
 | 受け入れ条件（AC）どおりに実装が動くか | 受け入れテスト（実装者とは別の担当が、仕様書だけを見て書く）と、その結果報告の照合 | G3 の PR の前 |
 | パラメータの値が仕様書と同じか | `spec-lint --trace`（`PARAMS_FILE` との照合） | 同上 |
 | AC のない記述、`【人間判断】`、自動テストのない AC、仕様の解釈 | `spec-lint --human-list` の一覧を試験項目書に載せ、G3 で人間が確かめる | G3 |
+| 画面の要素の位置・大きさ・色がデザインと同じか | `ui-design.py check`（`docs/ui/design.json` がある場合） | 画面を実装したとき、以後毎回 |
 | 遊び心地 | G3 で人間が確かめる | G3 |
 
 **仕様書の書き方**（`/kickoff` で Claude が書きます。人間が ID の書き方を覚える必要はありません）
@@ -203,6 +207,20 @@ G3 では、配布されたビルドではなく、対象OSのテスト用PCで�
 spec-lint の使い方は、スクリプト冒頭の説明か `python3 scripts/spec-lint.py --help` を見てください。
 テンプレートを改修したときは `python3 -m unittest discover -s scripts/tests` でスクリプトのテストを実行します。
 
+## デザインから実装への受け渡し
+デザインは HTML で作りますが、ゲームは別の言語で実装することがあります。Claude が HTML を読んで色や寸法を解釈し直すと実装がぶれるため、
+値をデータとして渡します。エンジンが決まる前に用意できる部分と、決まった後に作る部分を分けています。
+
+| 段階 | すること | エンジンへの依存 |
+|------|----------|------------------|
+| `/design-ui` | `ui-design.py extract` が HTML を Chrome で表示して実測し、`docs/ui/design.json`（色・文字・部品の状態・要素の配置と基準点）と、正解画像 `docs/ui/reference/` を作る | なし |
+| `/propose-stack` | UI をテキストやコードから作れるかを評価に含める。G1 の承認後に、`design.json` をエンジンのテーマや配置に変える小さな生成スクリプトを、ゲームごとに作る | あり |
+| `/next-milestone` | 生成した値を使って実装する。`ui-design.py check` で位置・大きさ・色を照合し、残りは正解画像と見比べる | 照合の形式は共通 |
+
+- 動き・画面の遷移・データの表示は生成せず、仕様書に従って Claude が実装します
+- 画像の画素の一致は求めません。文字の描き方がエンジンごとに違うためです。照合には許容差があります（既定は 2px、文字は 8px）
+- デザインを変えて、実装への反映がまだの要素は `docs/ui/pending.json` に残り、照合のたびに警告が出ます
+
 ## 仕組み
 
 | 仕組み | ファイル | 役割 |
@@ -216,6 +234,7 @@ spec-lint の使い方は、スクリプト冒頭の説明か `python3 scripts/s
 | 危険な操作の禁止 | `.claude/settings.json` の `deny` | force push や main への直接 push などを、指示に関係なく禁止する |
 | 状態 | `docs/` | 仕様書・決定記録・マイルストーン・試験項目書・仕様変更記録・リリースの記録 |
 | UI デザイン | `docs/ui/` | `/design-ui` で作った画面のモックアップの記録。アーティファクトへのリンクと、GitHub Actions 上の Claude も読めるように承認時のファイルの写しを置く |
+| デザインの抽出と照合 | `scripts/ui-design.py` | デザインの HTML から `docs/ui/design.json` と正解画像を作り、実装した画面と照合する（python3 が必要。抽出には Chrome・Chromium・Edge のどれかも必要） |
 | 記入用シート | `scripts/test-plan-tsv.py` | 試験項目書から、結果を記入する Google Sheets の中身を作る。方式 A では Claude がシートを作る値と書式、方式 B では人間が貼り付ける TSV（python3 が必要） |
 | ゲームの説明 | `README.md`（雛形は `templates/README.game.md`） | 概要・開発状況・遊び方・テスト用PCの準備。`/kickoff` で差し替え、開発の進行に合わせて Claude が更新する |
 | GitHub の雛形 | `templates/github/` | G2 で承認されたものだけを `.github/` に配置する |
