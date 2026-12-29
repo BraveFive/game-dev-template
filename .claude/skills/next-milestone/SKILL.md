@@ -80,16 +80,16 @@ description: 自律フェーズ。docs/milestones.md の次のマイルストー
 - 提出のたびに新しいコメントとして投稿する（PR 本文のコマンドは再提出のたびに古くなるため、本文には書かない）
 - コマンドは `.claude/project.env` の `PLAY_SHELL` で動く書き方にする。1 行に 1 コマンドとし、`&&` で繋がない
   （Windows PowerShell 5.1 は `&&` を使えないため）
-- `PLAY_DIR` が空のときは `cd` の行を省き、「テスト用の clone のフォルダで実行してください」と書く
+- clone 先のパスは人間に聞かず、`cd` の行も書かない（リポジトリを公開すると、コメントのパスも見えるため）。
+  コマンドの中のファイルは、clone のフォルダからの相対パスで書く
 
 ````markdown
 【Claude】確認をお願いします（M{n} / コミット {短い SHA}）
 
-テスト用PCで、次をそのまま貼り付けて実行してください。
-テスト用の clone で手元に加えた変更は破棄されます。
+テスト用PCで、テスト用の clone のフォルダをターミナルで開き、次をそのまま貼り付けて実行してください。
+そのフォルダで手元に加えた変更は破棄されます。開発に使っている clone では実行しないでください。
 
 ```{PLAY_SHELL}
-cd {PLAY_DIR}
 git fetch origin {ブランチ名}
 git switch --detach --discard-changes {完全な SHA}
 git log -1 --oneline

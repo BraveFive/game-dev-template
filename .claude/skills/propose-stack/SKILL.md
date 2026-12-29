@@ -34,12 +34,12 @@ description: フェーズ2（G1）。仕様書から言語・ゲームエンジ�
    - **自律フェーズ（ライブラリ追加など）の場合**: ブランチ `gate/stack` で PR を作り、`gate:stack` ラベルを付けて終了する
 6. 承認されたら次を行う。
    - ADR の「決定」欄を埋め、状態を「承認」にする
-   - `.claude/project.env` に `TEST_CMD` / `BUILD_CMD` / `PLAY_CMD` / `PLAY_SHELL` / `PLAY_DIR` / `VERSION_FILES` を設定する
+   - `.claude/project.env` に `TEST_CMD` / `BUILD_CMD` / `PLAY_CMD` / `PLAY_SHELL` / `VERSION_FILES` を設定する
      - `VERSION_FILES` は、エンジンやビルドツールが版番号を読むファイル（例: `Cargo.toml`、`package.json`、`project.godot`）。
        版番号は `0.0.0` にしておく（最初の版は `/release` が決める）
      - `TEST_CMD` は数十秒以内に終わるものにする。Stop フックが毎回実行するため
-     - `PLAY_CMD` は、対象OSの標準シェル（`PLAY_SHELL`）で、ビルドから起動までを 1 行で行うものにする
-     - `PLAY_DIR`（テスト用PCでの clone 先）は人間に聞いて決める
+     - `PLAY_CMD` は、対象OSの標準シェル（`PLAY_SHELL`）で、ビルドから起動までを 1 行で行うものにする。
+       clone のフォルダで実行する前提とし、ファイルは相対パスで書く。clone 先のパスは人間に聞かず、どこにも書かない
    - 仕様と実装の照合のため、`.claude/project.env` に `TEST_REPORT` と `PARAMS_FILE` を設定する
      - `TEST_CMD` は、テストの結果報告を JUnit XML で書き出すようにする（例: `pytest --junitxml=build/report.xml`、
        `cargo nextest` の JUnit 出力）。その場所を `TEST_REPORT` に書き、`.gitignore` に加える
@@ -59,9 +59,10 @@ description: フェーズ2（G1）。仕様書から言語・ゲームエンジ�
    - ミューテーションテスト（実装をわざと壊し、テストが失敗するかを見て、何も確かめていないテストを見つける）の
      ツールがその言語にあれば、ADR の候補に含めて採否を人間に聞く。採用した場合だけ導入し、使い方を ADR に書く
    - ツールチェーンの版を固定する（例: Rust なら `rust-toolchain.toml`）。Linux とテスト用PCで版がずれて、片方だけビルドに失敗するのを防ぐため
-   - `README.md` の「テスト用PCの準備」に、対象OSでのツールチェーンの導入手順と `PLAY_DIR` への clone 手順を書く。
+   - `README.md` の「テスト用PCの準備」に、対象OSでのツールチェーンの導入手順と、テスト用の clone の手順を書く。
+     clone 先は「好きな場所」とし、開発用の clone と見分けられるフォルダ名を付ける（例: `git clone <URL> my-game-playtest`）。
      「誤検出されたとき」には、ビルド出力先のフォルダと、対象OSでの除外の登録・解除の方法を書く
-     （例: Windows の Defender なら、管理者権限の PowerShell で `Add-MpPreference -ExclusionPath <フォルダ>`、解除は `Remove-MpPreference`。設定は解除するまで残る）
+     （例: Windows の Defender なら、管理者権限の PowerShell をテスト用の clone のフォルダで開き、`Add-MpPreference -ExclusionPath (Resolve-Path .\target).Path`、解除は `Remove-MpPreference`。設定は解除するまで残る）
    - プロジェクトの雛形（ビルド設定、空のテストが 1 つ通る状態）を作り、`TEST_CMD` が成功することを確認する
    - `.gitignore` と `.gitattributes` をエンジンに合わせて追記する
    - PR をマージし、フェーズを `3-GitHub機能選定` にする（対話フェーズの場合）
