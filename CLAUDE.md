@@ -8,6 +8,7 @@
 | ファイル | 役割 | 更新者 |
 |---|---|---|
 | `docs/spec.md` | 仕様書。これが唯一の正で、承認なしに書き換えない | 承認を経て Claude |
+| `docs/spec.html` | 仕様書を人間が読むための HTML。状態としては扱わず、コミットも編集もしない。仕様書と食い違えば作り直す | `scripts/spec-view.py` |
 | `docs/decisions/NNNN-*.md` | ADR（技術選定・GitHub機能選定などの決定記録） | Claude が起案し、人間が承認 |
 | `docs/milestones.md` | 現在のフェーズと、マイルストーンの一覧・状態 | Claude |
 | `docs/test-plans/M{n}.md` | 試験項目書。結果は人間が PR コメントで報告し、Claude が転記する | test-plan-writer が作成、Claude が転記 |
