@@ -18,7 +18,8 @@
 列: A ID / B 確認する内容 / C 仕様 / D 前提 / E 操作 / F コマンド / G 期待結果 / H 結果 / I 理由 / K 報告の文面
 
 行:
-  操作は 1 手順を 1 行にする。番号・確認する内容・期待結果・結果などは、その項目の最初の行だけに入れ、2 手順目からの行では空にする。
+  操作は 1 手順を 1 行にする。番号・確認する内容・仕様・前提は項目の最初の行に、期待結果・結果・理由は最後の手順の行に入れる
+  （上から順に操作し、最後の行で判定して記入する）。期待結果のある行を、結果を記入する行として扱うため、期待結果は空にできない。
   期待結果は 1 項目に 1 つに限る（期待結果の下に箇条書きがあればエラーにする。項目を分ける）。
   ただし --retest では、以前の書式で作った試験項目書も再試験できるように、エラーにせずセル内で改行する。
 
@@ -174,23 +175,26 @@ def parse_items(lines, allow_many_results=False):
             too_many.append(it["id"])
         for st in it["手順"]:
             st["コマンド"] = "".join(st["コマンド"][:1])
+    no_result = [it["id"] for it in items if not it["期待結果"]]
+    if no_result:
+        sys.exit("期待結果が空の項目があります: " + ", ".join(no_result))
     if too_many:
         sys.exit("コマンドは 1 手順につき 1 行にしてください（シートのセルからそのままコピーできるようにするため）: "
                  + ", ".join(too_many))
     return items
 
 
-def item_starts(items):
-    """各項目の最初の行の行番号（1 始まり）と、最後の項目の最後の行の行番号を返す。"""
-    starts, row = [], FIRST_ITEM_ROW
+def item_rows(items):
+    """各項目の (最初の行, 最後の行) の行番号（1 始まり）を返す。"""
+    out, row = [], FIRST_ITEM_ROW
     for it in items:
-        starts.append(row)
+        out.append((row, row + len(it["手順"]) - 1))
         row += len(it["手順"])
-    return starts, row - 1
+    return out
 
 
 def id_formula(item_id, row):
-    """paste 用の番号のセル。結果を記入すると、番号の前の四角の色が変わる。"""
+    """paste 用の番号のセル。row 行目（項目の最後の行）に結果を記入すると、番号の前の四角の色が変わる。"""
     h = f"TRIM(H{row})"
     return (f'=IF({h}="","⬜",IF(REGEXMATCH({h},"{OK_RE}"),"🟩",IF(REGEXMATCH({h},"{NG_RE}"),"🟥",'
             f'IF(REGEXMATCH({h},"{SKIP_RE}"),"🟦","⚠"))))&" {item_id}"')
@@ -233,8 +237,10 @@ def report_formula(last_row, layout):
     cmd_line = "cmd," if paste else ""
     return (
         "=ARRAYFORMULA(LET("
-        # paste では番号の前に四角が付くため、数字だけを取り出す。2 手順目からの行では空になる
-        f'id,REGEXREPLACE({rng("A")},"[^0-9]",""),'
+        # 番号は項目の最初の行にあるため下の行へ引き継ぎ、期待結果のある行（結果を記入する行）だけに残す。
+        # paste では番号の前に四角が付くため、数字だけを取り出す
+        f'num,SCAN("",{rng("A")},LAMBDA(a,v,IF(v="",a,REGEXREPLACE(v,"[^0-9]","")))),'
+        f'id,IF({rng("G")}="","",num),'
         f"r,TRIM({rng('H')}),"
         f'why,TRIM(SUBSTITUTE({rng("I")},CHAR(10)," ")),'
         "cmd,TRIM(B3),"
@@ -249,7 +255,7 @@ def report_formula(last_row, layout):
         'IF(COUNTIF(blank,TRUE)=0,"","※ 結果が空の項目: "&TEXTJOIN(", ",TRUE,IFERROR(FILTER(id,blank),""))),'
         'IF(COUNTIF(unreadable,TRUE)=0,"","※ 結果の記号が読めない項目: "&TEXTJOIN(", ",TRUE,IFERROR(FILTER(id,unreadable),""))),'
         'IF(COUNTIF(nowhy,TRUE)=0,"","※ 理由が空の項目: "&TEXTJOIN(", ",TRUE,IFERROR(FILTER(id,nowhy),""))),'
-        'IF(COUNTIF(stray,TRUE)=0,"","※ 番号のない行に記入がある（番号のある行の H・I 列に書いてください）: "'
+        'IF(COUNTIF(stray,TRUE)=0,"","※ 期待結果のない行に記入がある（期待結果と同じ行の H・I 列に書いてください）: "'
         f'&TEXTJOIN(", ",TRUE,IFERROR(FILTER(ROW({rng("A")})&" 行目",stray),"")))'
         "),"
         'nerr,COUNTIF(errs,"※*"),'
@@ -268,12 +274,13 @@ def report_formula(last_row, layout):
 
 
 def build_rows(title, items, feel, layout, retest_round=None, fixes=None):
-    starts, last_row = item_starts(items)
+    spans = item_rows(items)
+    last_row = spans[-1][1]
     if layout == "paste":
-        howto = "記入方法: B3〜B5 と、番号のある行の H・I 列を記入する（記入すると番号の前の四角の色が変わる）。K1 を選び Ctrl+Shift+↓ で K 列の文面を選択してコピーし、PR にコメントとして貼り付ける。F 列のコマンドは、セルを選んで Ctrl+C でコピーする"
+        howto = "記入方法: B3〜B5 と、期待結果と同じ行の H・I 列を記入する（記入すると番号の前の四角の色が変わる）。K1 を選び Ctrl+Shift+↓ で K 列の文面を選択してコピーし、PR にコメントとして貼り付ける。F 列のコマンドは、セルを選んで Ctrl+C でコピーする"
         judge = [text("判定"), "", text("← /approve（承認）か /revise（差し戻し）を書く")]
     else:
-        howto = "記入方法: B4・B5 と、番号のある行の H・I 列を記入し（記入すると番号と結果の色が変わる）、PR に /approve か /revise をコメントする。K 列は Claude が読む内容で、コピーは不要。F 列のコマンドは、セルを選んで Ctrl+C でコピーする"
+        howto = "記入方法: B4・B5 と、期待結果と同じ行の H・I 列を記入し（記入すると番号と結果の色が変わる）、PR に /approve か /revise をコメントする。K 列は Claude が読む内容で、コピーは不要。F 列のコマンドは、セルを選んで Ctrl+C でコピーする"
         judge = [text("判定"), "", text("PR へのコメントで行う（/approve か /revise）")]
     rows = [
         [text(title), "", "", "", "", "", "", "", "", "", report_formula(last_row, layout)],
@@ -284,15 +291,15 @@ def build_rows(title, items, feel, layout, retest_round=None, fixes=None):
         [],
         [text(h) for h in ("ID", "確認する内容", "仕様", "前提", "操作", "コマンド", "期待結果", "結果", "理由")],
     ]
-    for it, row in zip(items, starts):
+    for it, (_, result_row) in zip(items, spans):
         content = it["title"]
         if fixes and it["id"] in fixes:
             content += f"（修正: {fixes[it['id']]}）"
-        first, *rest = it["手順"]
-        item_id = id_formula(it["id"], row) if layout == "paste" else text(it["id"])
-        rows.append([item_id, text(content), text(it["spec"]),
-                     text(it["前提"]), text(first["text"]), text(first["コマンド"]), text(it["期待結果"]), "", ""])
-        rows.extend([["", "", "", "", text(st["text"]), text(st["コマンド"]), "", "", ""] for st in rest])
+        item_id = id_formula(it["id"], result_row) if layout == "paste" else text(it["id"])
+        block = [["", "", "", "", text(st["text"]), text(st["コマンド"]), "", "", ""] for st in it["手順"]]
+        block[0][:4] = [item_id, text(content), text(it["spec"]), text(it["前提"])]
+        block[-1][6] = text(it["期待結果"])
+        rows.extend(block)
     rows.append([])
     rows.append([text("結果の記号: ○ 期待結果のとおり / × 期待結果と違った / - 確認できなかった（試さなかったときは - にして理由に「未実施」）")])
     rows.append([text("× と - には理由を書く。期待結果と違っても良いと感じたら × にして「こちらの方が良い」と書く")])
@@ -312,8 +319,7 @@ def grid(sheet_id, r0, r1, c0, c1):
 def format_requests(sheet_id, tab_title, items):
     """update_spreadsheet に渡す書式設定のリクエスト。"""
     head = FIRST_ITEM_ROW - 2  # 見出し行（0 始まり）
-    first, end = FIRST_ITEM_ROW - 1, item_starts(items)[1]
-    starts = [row - 1 for row in item_starts(items)[0]]  # 各項目の最初の行（0 始まり）
+    first, end = FIRST_ITEM_ROW - 1, item_rows(items)[-1][1]
     input_bg = {"red": 1, "green": 0.97, "blue": 0.8}
     reqs = [
         {"updateSheetProperties": {
@@ -340,7 +346,8 @@ def format_requests(sheet_id, tab_title, items):
                         "fields": "userEnteredFormat.backgroundColor"}},
     ]
     line = {"style": "SOLID", "colorStyle": {"rgbColor": {"red": 0.6, "green": 0.6, "blue": 0.6}}}
-    for row in starts:
+    for start, last in item_rows(items):
+        top, row = start - 1, last - 1  # 項目の最初の行と、結果を記入する行（0 始まり）
         reqs += [
             {"repeatCell": {"range": grid(sheet_id, row, row + 1, 7, 9),
                             "cell": {"userEnteredFormat": {"backgroundColor": input_bg}},
@@ -351,18 +358,20 @@ def format_requests(sheet_id, tab_title, items):
                                        "values": [{"userEnteredValue": v} for v in ("○", "×", "-")]},
                          "strict": True, "showCustomUi": True}}},
             # 項目の境目が分かるように、最初の行の上に線を引く
-            {"updateBorders": {"range": grid(sheet_id, row, row + 1, 0, 9), "top": line}},
+            {"updateBorders": {"range": grid(sheet_id, top, top + 1, 0, 9), "top": line}},
         ]
-    # 結果を記入したら、番号・結果・理由のセルの色を変える
+    # 結果を記入したら、番号・結果・理由のセルの色を変える。
+    # 番号の列は、その行から下で最初に期待結果がある行の結果を見る（項目のすべての行に色が付く）
+    f, e = FIRST_ITEM_ROW, end
+    item_h = f'TRIM(INDEX($H{f}:$H${e},MATCH("?*",$G{f}:$G${e},0)))'
     h, why = f"TRIM($H{FIRST_ITEM_ROW})", f"TRIM($I{FIRST_ITEM_ROW})"
     for regex, (red, green, blue) in ((OK_RE, (0.72, 0.88, 0.72)), (NG_RE, (0.96, 0.7, 0.7)), (SKIP_RE, (0.74, 0.84, 0.97))):
         filled = f'REGEXMATCH({h},"{regex}")'
         # × と - の理由は、書くまで未記入の色のまま残す
         reason = filled if regex == OK_RE else f'AND({filled},{why}<>"")'
-        for ranges, cond in (([grid(sheet_id, first, end, 0, 1), grid(sheet_id, first, end, 7, 8)], filled),
-                             ([grid(sheet_id, first, end, 8, 9)], reason)):
+        for col, cond in ((0, f'REGEXMATCH({item_h},"{regex}")'), (7, filled), (8, reason)):
             reqs.append({"addConditionalFormatRule": {"index": 0, "rule": {
-                "ranges": ranges,
+                "ranges": [grid(sheet_id, first, end, col, col + 1)],
                 "booleanRule": {
                     "condition": {"type": "CUSTOM_FORMULA", "values": [{"userEnteredValue": "=" + cond}]},
                     "format": {"backgroundColor": {"red": red, "green": green, "blue": blue}}}}}})

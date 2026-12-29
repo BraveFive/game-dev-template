@@ -66,7 +66,7 @@ class TestPlanTsv(unittest.TestCase):
         self.assertEqual(rows[0][4], '="1. 次のコマンドで起動する（→ コマンド列）"')
         self.assertEqual(rows[1][4], '="2. Enter を押す"&CHAR(10)&"・1 回だけ押す"')
         self.assertEqual([r[5] for r in rows], ['="cargo run --release"', "", '="cat log.txt"', ""])
-        self.assertEqual([r[6] for r in rows], ['="ステージ 1 が表示される"', "", "", '="キャラクターが画面右端で止まる"'])
+        self.assertEqual([r[6] for r in rows], ["", "", '="ステージ 1 が表示される"', '="キャラクターが画面右端で止まる"'])
 
     def test_many_results_is_error(self):
         r, tsv = self.run_script(MANY)
@@ -81,6 +81,11 @@ class TestPlanTsv(unittest.TestCase):
         self.assertIn('="・右端で止まる"&CHAR(10)&"・音が鳴る"', tsv["M1-retest1.tsv"])
         self.assertIn("（修正: 右端の判定を直した）", tsv["M1-retest1.tsv"])
 
+    def test_empty_result_is_error(self):
+        r, _ = self.run_script(PLAN.replace("ステージ 1 が表示される", ""))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("期待結果が空の項目があります: 01", r.stderr)
+
     def test_two_commands_in_a_step_is_error(self):
         r, _ = self.run_script(PLAN.replace("     cat log.txt\n", "     cat log.txt\n     ls\n"))
         self.assertNotEqual(r.returncode, 0)
@@ -89,7 +94,7 @@ class TestPlanTsv(unittest.TestCase):
     def test_paste_marks_id_by_own_result(self):
         _, tsv = self.run_script(PLAN)
         rows = [l.split("\t") for l in tsv["M1.tsv"].split("\n")]
-        self.assertTrue(rows[7][0].startswith('=IF(TRIM(H8)="","⬜",'))
+        self.assertTrue(rows[7][0].startswith('=IF(TRIM(H10)="","⬜",'))  # 最後の手順の行の結果を見る
         self.assertTrue(rows[10][0].startswith('=IF(TRIM(H11)="","⬜",'))
         self.assertTrue(rows[10][0].endswith('&" 02"'))
         self.assertIn("H8:H11", rows[0][10])
@@ -97,9 +102,9 @@ class TestPlanTsv(unittest.TestCase):
     def test_sheet_inputs_and_colors(self):
         reqs = self.sheet()["requests"]
         dropdowns = [r["setDataValidation"]["range"]["startRowIndex"] for r in reqs if "setDataValidation" in r]
-        self.assertEqual(dropdowns, [7, 10])  # 番号のある行だけ
+        self.assertEqual(dropdowns, [9, 10])  # 期待結果のある行だけ
         rules = [r["addConditionalFormatRule"]["rule"] for r in reqs if "addConditionalFormatRule" in r]
-        self.assertEqual(len(rules), 6)  # ○・×・- のそれぞれに、番号と結果・理由
+        self.assertEqual(len(rules), 9)  # ○・×・- のそれぞれに、番号・結果・理由
         for rule in rules:
             for rng in rule["ranges"]:
                 self.assertEqual((rng["startRowIndex"], rng["endRowIndex"]), (7, 11))
