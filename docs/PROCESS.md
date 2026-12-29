@@ -216,7 +216,11 @@ python3 scripts/spec-view.py --open
 - HTML は閲覧用で、正は `docs/spec.md` です。コミットされないので、仕様書が変わったら作り直してください
 
 spec-lint の使い方は、スクリプト冒頭の説明か `python3 scripts/spec-lint.py --help` を見てください。
+G2 で CI を採用すると、Stop フックと同じ照合が PR ごとに GitHub 上でも動きます。
+
 テンプレートを改修したときは `python3 -m unittest discover -s scripts/tests` でスクリプトのテストを実行します。
+テンプレートのリポジトリでは、同じテストが PR ごとに `.github/workflows/template-ci.yml` で動きます。
+このファイルはゲームのリポジトリにもコピーされますが、ジョブはスキップされます。削除しても構いません。
 
 ## デザインから実装への受け渡し
 デザインは HTML で作りますが、ゲームは別の言語で実装することがあります。Claude が HTML を読んで色や寸法を解釈し直すと実装がぶれるため、
