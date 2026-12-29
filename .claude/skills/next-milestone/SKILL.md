@@ -49,6 +49,7 @@ description: 自律フェーズ。docs/milestones.md の次のマイルストー
    - `test-plan-writer` サブエージェントに、M{n}・その一覧・控えた「仕様の解釈」を渡して `docs/test-plans/M{n}.md` を作成させる
      （仕様の解釈は、試験項目書の「仕様の解釈」の表に I-01 から ID を振って書かせる）
    - 作成された項目のうち、自動テストで確認済みのものが「自動確認済み」に分けられていることを確認する
+   - 期待結果が 1 項目に 1 つになっていることを確認する。1 文に 2 つ以上の結果がまとめられていれば、項目を分けさせる
    - `python3 scripts/spec-lint.py --trace --milestone M{n}` がエラーなく通ることを確かめる。
      エラーがあれば試験項目書か実装を直す（AC の確認漏れ、パラメータの不一致、参照の誤り、人間の確認に載っていない項目など）
    - 下の「記入用シートの作成」に従って記入用シートを用意し、試験項目書の「記入用シート」に URL か `TSV` を書く
@@ -96,15 +97,35 @@ git log -1 --oneline
 ```
 
 `git log` の行に `{短い SHA}` と表示されることを確認してください。
-試験項目書: {docs/test-plans/M{n}.md へのリンク}
-{記入用シートの行}
+
+試験項目書:
+{docs/test-plans/M{n}.md の URL}
+
+{記入用シートの案内}
 ````
 
-記入用シートの行は、試験項目書の「記入用シート」に合わせて次のどちらかにする。
+URL は必ず 1 行に単独で書く。同じ行に `（` などを続けると、GitHub がその文字までリンクに含め、クリックしても開けない。
+
+記入用シートの案内は、試験項目書の「記入用シート」に合わせて次のどちらかにする。
 再試験の確認依頼では、再試験のタブ名（URL のとき）か `M{n}-retest{k}.tsv`（TSV のとき）を案内する。
 
-- URL のとき: `記入用シート: {URL}（タブ「{タブ名}」に記入したら、この PR に /approve か /revise だけをコメントしてください）`
-- TSV のとき: `記入用シート: {M{n}.tsv へのリンク}（「Copy raw file」でコピーし、Google Sheets の A1 に貼り付けて記入。K 列の文面をこの PR にコメントしてください）`
+URL のとき:
+
+```markdown
+記入用シート:
+{スプレッドシートの URL}
+
+タブ「{タブ名}」に記入したら、この PR に `/approve` か `/revise` だけをコメントしてください。
+```
+
+TSV のとき:
+
+```markdown
+記入用シート:
+{M{n}.tsv の URL}
+
+「Copy raw file」でコピーし、Google Sheets の A1 に貼り付けて記入してください。記入したら、K 列の文面をこの PR にコメントしてください。
+```
 
 GitHub 上のファイルへのリンクは、コメントに書いたコミット SHA を使った `https://github.com/{owner}/{repo}/blob/{完全な SHA}/...` の形にする。
 
@@ -124,7 +145,7 @@ GitHub 上のファイルへのリンクは、コメントに書いたコミッ�
    - 再試験: 試験項目書の「記入用シート」の URL のスプレッドシートに、`update_spreadsheet` の `addSheet` で sheetId `100 + k` のタブを足す
    - `python3 scripts/test-plan-tsv.py docs/test-plans/M{n}.md --sheet-json {sheetId}`（再試験は `--retest {k}` も付ける）を実行する。
      出力の JSON はリポジトリに置かない（スクラッチ領域に保存する）
-   - JSON の `requests` を `update_spreadsheet` で適用し（タブ名・書式・結果のプルダウン）、続けて `values` を `update_formulas` で `range` に書き込む
+   - JSON の `requests` を `update_spreadsheet` で適用し（タブ名・書式・結果のプルダウン・記入済みの色）、続けて `values` を `update_formulas` で `range` に書き込む
    - `get_values` で `report_range` を読み、`※ 結果が空の項目` の注意書きが出ていることを確かめる（数式が動いている確認）
    - `get_file_permissions` で、オーナー以外に権限がないことを確かめる。シートを共有しない
 4. **記録する**
