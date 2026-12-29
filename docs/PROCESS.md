@@ -204,6 +204,17 @@ G3 では、配布されたビルドではなく、対象OSのテスト用PCで�
 - 仕様にない振る舞いを実装が加えていないか（Claude が「仕様の解釈」として申告し、人間が確かめます）
 - 仕様書の中の意味上の矛盾（表にした部分の外）
 
+**仕様書を読むとき**
+次のコマンドで、仕様書を読みやすい HTML（`docs/spec.html`）にしてブラウザで開けます。`/kickoff` では、承認の前に Claude が作ります。
+
+```bash
+python3 scripts/spec-view.py --open
+```
+
+- 冒頭の「確認してほしいこと」に、`【人間判断】` の記述・受け入れ条件のない節・未決事項が集まっています
+- 本文の `P-001` は実際の値で表示され、画面遷移は図になり、受け入れ条件は題名を押すと開きます
+- HTML は閲覧用で、正は `docs/spec.md` です。コミットされないので、仕様書が変わったら作り直してください
+
 spec-lint の使い方は、スクリプト冒頭の説明か `python3 scripts/spec-lint.py --help` を見てください。
 テンプレートを改修したときは `python3 -m unittest discover -s scripts/tests` でスクリプトのテストを実行します。
 
@@ -231,6 +242,7 @@ spec-lint の使い方は、スクリプト冒頭の説明か `python3 scripts/s
 | 開始時の状態読み込み | `.claude/hooks/session-start.sh` | 現在のフェーズと確認待ちの PR を Claude に渡す |
 | 終了時の品質確認 | `.claude/hooks/check-before-stop.sh` | テストと spec-lint が通るまで作業を終わらせない（ゲート待ちの場合と、回数上限を超えた場合を除く） |
 | 仕様と実装の照合 | `scripts/spec-lint.py` | 仕様書の書式、CR の手続き、参照・割り当て、受け入れ条件とテスト結果、パラメータ、試験項目書の網羅を検査する（python3 が必要） |
+| 仕様書の閲覧用 HTML | `scripts/spec-view.py` | `docs/spec.md` から、人間が読みやすい `docs/spec.html` を作る（python3 が必要） |
 | 危険な操作の禁止 | `.claude/settings.json` の `deny` | force push や main への直接 push などを、指示に関係なく禁止する |
 | 状態 | `docs/` | 仕様書・決定記録・マイルストーン・試験項目書・仕様変更記録・リリースの記録 |
 | UI デザイン | `docs/ui/` | `/design-ui` で作った画面のモックアップの記録。アーティファクトへのリンクと、GitHub Actions 上の Claude も読めるように承認時のファイルの写しを置く |

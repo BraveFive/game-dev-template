@@ -85,6 +85,8 @@ claude-artifacts の `guide` を `intent: "design"` で呼ぶ（ツールが遅�
    仕様書にない画面・要素・遷移を足した場合や、仕様書と違う形にした場合は、`docs/spec.md` の該当節も書き換える案を示し、
    人間の承認を得てから反映する。仕様書の版は `1.1（承認: YYYY-MM-DD）` のように上げる（対話フェーズなので CR は不要）。
    書き換えた仕様書は、`docs/spec.md` 冒頭の「書式の決まり」に従い（画面遷移表・受け入れ条件など）、`python3 scripts/spec-lint.py --spec` を通す。
+   `scripts/spec-view.py` があれば、承認を得る前に `python3 scripts/spec-view.py --open` で閲覧用の HTML を作り直して見てもらう
+   （開けない環境での見せ方は `/kickoff` の手順 6 と同じ）。
 6. **承認後の記録**
    - 写しと記録（共通の部品）
    - `docs/milestones.md` のフェーズを `2-技術選定` にし、`README.md` の「開発状況」のフェーズも同じ値にする
