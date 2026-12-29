@@ -129,40 +129,91 @@ G3 では、配布されたビルドではなく、対象OSのテスト用PCで�
 
 準備の手順は、G1 の後に Claude が `README.md` の「テスト用PCの準備」に書きます。
 
-### 5. 古いテンプレートで作ったゲームに `/design-ui` を導入する
-`/design-ui` がない頃のテンプレートで作ったゲームでも、後から導入してデザインを作れます。
-フェーズ「1-UIデザイン」が加わってフェーズ番号が 1 つずつずれたため、ファイルの取り込みと番号の書き換えを一緒に行います。
+### 5. 古いテンプレートで作ったゲームに今のテンプレートを取り込む
+テンプレートを改修しても、作成済みのゲームには反映されません。`/design-ui` や spec-lint がない頃に作ったゲームも、次の手順で今の版にできます。
+スキル・スクリプト・担当（agents）・フックは互いに呼び合うため、一部だけを選ばず、まとめて取り込みます。
 
 1. ゲームのリポジトリで Claude Code を起動し、確認待ちのゲート PR と実装中のマイルストーンがないときに、次を頼む
-   （`<テンプレートのURL>` はこのテンプレートのリポジトリの URL）
+   （`<テンプレートのURL>` はこのテンプレートのリポジトリの URL。ゲーム側の `docs/PROCESS.md` は古いので、テンプレート側の手順を読ませる）
 
    ```text
-   <テンプレートのURL> の main から /design-ui を導入して。docs/PROCESS.md の「古いテンプレートで作ったゲームに /design-ui を導入する」の手順に従って
+   <テンプレートのURL> を template という名前のリモートに追加して fetch し、git show template/main:docs/PROCESS.md の「古いテンプレートで作ったゲームに今のテンプレートを取り込む」の手順に従って、今のテンプレートを取り込んで
    ```
 
-2. Claude は、ブランチ `chore/import-design-ui` で次を行い、PR を作る
-   - テンプレートを `template` という名前のリモートとして追加して fetch し、次のファイルを `git checkout template/main -- <パス>` で取り込む
-     - `.claude/skills/design-ui/`、`scripts/ui-design.py`
-     - `CLAUDE.md`、`docs/PROCESS.md`、`docs/changes/_template.md`
-     - `.claude/skills/` の `kickoff` `propose-stack` `propose-github` `plan-milestones` `after-approval` `resume` `next-milestone` の `SKILL.md`（`release` がすでにあれば、それも。フェーズ番号が変わっているため）
-     - `.claude/agents/change-impact-analyzer.md`、`.claude/agents/test-plan-writer.md`
-     - `/release` がまだないリポジトリでは、`CLAUDE.md` などに含まれる `/release` の記述は導入しない（`/release` を一緒に導入するかは人間に聞く）
-   - ゲームのリポジトリでこれらのファイルを独自に変えていた場合は、上書きせず、差分を人間に示して統合する
-   - `docs/milestones.md` と `README.md` のフェーズの値を、次の表で書き換える（`docs/milestones.md` の「フェーズの値」の行も新しい一覧にする）
-
-     | 旧 | 新 |
-     |----|----|
-     | `1-技術選定` | `2-技術選定` |
-     | `2-GitHub機能選定` | `3-GitHub機能選定` |
-     | `3-計画` | `4-計画` |
-     | `4-実装ループ` | `5-実装ループ` |
-     | `5-完了` | `6-完了` |
-
-   - リモート `template` を削除する
-3. PR の差分を確認し、会話で承認する。Claude がマージする
-4. `/design-ui` を実行する。実装ループ中なので「B. 変える」の手順になり、実装済みの画面を元に、要望を聞いてデザインを作る
+2. Claude は、下の「取り込みの作業」を行い、PR を作る
+3. PR の差分（特に仕様書の CR）を確認し、会話で承認する。Claude がマージする
+4. Claude Code を起動し直す（取り込んだスキル・担当・フックを読み込ませるため）。続きは `/resume`、画面のデザインを作るなら `/design-ui` を実行する
+   - 実装ループ中の `/design-ui` は「B. 変える」の手順になり、実装済みの画面を元に、要望を聞いてデザインを作る
    - `docs/ui/design.json` を実装に移す仕組み（生成と照合）は、G1 で作られていない。使いたい場合は、`/propose-stack` の手順 6 の
      該当部分をマイルストーンの作業として加えるよう Claude に頼む
+
+#### 取り込みの作業（Claude が行う）
+spec-lint を取り込んだ時点から、仕様書の書式が古いままだと Stop フックが作業の終了を差し戻す。
+人間に聞くことは a で済ませ、b〜e は途中で止めずに進める。
+
+**a. 独自の変更を調べる**
+main からブランチ `chore/import-template` を作り、次を実行する。テンプレートのどの版とも一致しないファイル（ゲーム側で変えたか、足したもの）が表示される。
+
+```bash
+git rev-list --objects template/main | cut -d' ' -f1 > .git/template-objects
+git ls-tree -r HEAD -- .claude/skills .claude/agents .claude/hooks .claude/settings.json scripts templates \
+  CLAUDE.md docs/PROCESS.md docs/changes/_template.md docs/decisions/0000-template.md docs/test-plans/_template.md |
+  while read -r _ _ id path; do grep -qx "$id" .git/template-objects || echo "$path"; done
+rm .git/template-objects
+```
+
+表示されたファイルのうちテンプレートにもあるものは、差分（`git diff HEAD template/main -- <パス>`）を人間に示し、残す変更を決めてもらう。
+
+**b. ファイルを取り込む**
+
+```bash
+git checkout template/main -- .claude/skills .claude/agents .claude/hooks .claude/settings.json scripts templates \
+  CLAUDE.md docs/PROCESS.md docs/changes/_template.md docs/decisions/0000-template.md docs/test-plans/_template.md
+```
+
+a で残すと決めた変更を、取り込んだファイルに入れ直す。次のファイルはゲームごとの内容があるため、上書きせずに足りない部分だけを足す。
+
+| ファイル | すること |
+|----------|----------|
+| `.claude/project.env` | テンプレートにあってゲームにない変数を、説明のコメントごと足す（`TEST_REPORT`・`PARAMS_FILE`・`VERSION_FILES`・`DIST_CMD` など。値は空のまま）。既存の値は変えない |
+| `.gitignore`・`.gitattributes` | テンプレートにあってゲームにない行を足す（`docs/spec.html` など） |
+| `docs/releases.md` | なければテンプレートから取り込む。あれば変えない |
+| `README.md` | 「開発状況」に「最新版」の行がなければ、`templates/README.game.md` に合わせて足す |
+| `.github/` | 使用中のファイルは `templates/github/` と比べ、差分を人間に示して、承認されたものだけを反映する（G2 の対象のため）。`ci.yml` には、`fetch-depth: 0` と spec-lint の 2 つのステップが加わっている。ツールチェーンの設定は残す。`gate:release` ラベルがなければ、承認を得て `scripts/setup-labels.sh` で作る |
+
+**c. フェーズの値を直す**
+`docs/milestones.md` と `README.md` のフェーズが旧の値なら、次の表で書き換える。`docs/milestones.md` の「フェーズの値」の行も新しい一覧にする。すでに新の値なら何もしない。
+
+| 旧 | 新 |
+|----|----|
+| `1-技術選定` | `2-技術選定` |
+| `2-GitHub機能選定` | `3-GitHub機能選定` |
+| `3-計画` | `4-計画` |
+| `4-実装ループ` | `5-実装ループ` |
+| `5-完了` | `6-完了` |
+
+**d. 仕様書を今の書式に移す**
+`python3 scripts/spec-lint.py --spec --trace` を実行する。エラーがなければ、この作業は飛ばす。
+エラーがあれば、**ゲームの振る舞いを変えずに** 書式だけを直す。
+
+- 冒頭の「書式の決まり」のコメントを、`git show template/main:docs/spec.md` から写す
+- 3.1 の操作と 5.1 の画面遷移を、決められた列の表に書き直す。必須の節がなければ足し（10 章は 10.1 と 10.2 に分ける）、空の節には「なし」と書く
+- あいまいな語のある行には `【人間判断】` を付ける。具体的な数値に言い換えると仕様が変わるため、言い換えない
+- どのマイルストーンにも割り当てられていない節は、`docs/milestones.md` の「対象仕様」に足す
+- 受け入れ条件（AC）とパラメータ表は、**未着手のマイルストーンだけが扱う節** に限って足す。完了済みの節に足すと、テストか人間の確認項目がないためエラーになる。
+  AC のない節はそのままでよい（その節を扱うマイルストーンの G3 で、人間の確認項目に載る）
+- AC かパラメータ表を足したら、最初の未着手のマイルストーンの完了条件に、`TEST_REPORT` と `PARAMS_FILE` の設定（`/propose-stack` の手順 6）を加える
+- 仕様書に書かれていなくて表を埋められない箇所は、実装から推測で決めず、人間に聞く（AskUserQuestion を使い、作業を終えずに待つ）
+
+自律フェーズ（実装ループ以降）では、仕様書の変更に CR が要る。`docs/changes/CR-{次の番号}-spec-format.md` を `_template.md` の形式で作り、
+変わった節ごとに変更前と変更後を引用する。変更理由は「テンプレートの取り込みに伴う書式の移行。振る舞いの変更なし」とする。
+状態は「承認」、仕様書の版は小数点以下を 1 つ上げて「（承認: YYYY-MM-DD）」とし、PR のマージの承認をもってこの CR の承認とする。
+差し戻されたら、承認されるまで同じ PR で直す。対話フェーズなら CR は要らず、版だけを上げる。
+
+**e. 確かめて PR を作る**
+- 変更をコミットし、`python3 scripts/spec-lint.py --spec --diff main --trace` と `TEST_CMD` が通ることを確かめる
+- PR 本文に、a で見つけた独自の変更の扱い、`.github/` の扱い、仕様書の書式の移行で直した点を書く
+- リモート `template` を削除する（`git remote remove template`）
 
 ## 承認後の再開方法（G2 で選びます）
 
