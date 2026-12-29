@@ -16,10 +16,10 @@ GitHub の機能は、承認されるまで一切導入しない。`templates/gi
    |------|------|------|--------------|------|
    | ラベル（`gate:*`） | ゲートの識別 | `templates/github/labels.json` | なし | 必須 |
    | PR テンプレート | ゲート PR の書式統一 | `templates/github/pull_request_template.md` | なし | 推奨 |
-   | CI（テストと spec-lint） | push/PR ごとに `TEST_CMD` と、仕様と実装の照合（`scripts/spec-lint.py`）を実行 | `workflows/ci.yml` | Actions の実行時間 | 推奨 |
+   | CI（テストと spec-lint） | push/PR ごとに `TEST_CMD` と、仕様と実装の照合（`scripts/spec-lint.py`）を実行。文書だけの変更ではテストを省く | `workflows/ci.yml` | Actions の実行時間 | 推奨 |
    | CI を対象OSでも実行 | Linux では起きない、対象OSだけの不具合を G3 の前に見つける | `workflows/ci.yml` の `matrix.os` | 非公開リポジトリでは、Windows ランナーは Linux の 2 倍、macOS ランナーは 10 倍の実行時間を消費する | 対象OSが Linux 以外なら推奨 |
    | 承認後の自動再開 | `/approve` のコメントで Claude が次の作業を自動で始める | `workflows/continue-after-gate.yml` | Actions の実行時間＋Claude の利用枠。Secrets に認証情報が必要 | 任意 |
-   | ブランチ保護 | main への直接 push を防ぐ | （設定のみ） | なし。ただし必須チェックを設定すると CI が通るまでマージ不可 | 推奨 |
+   | ブランチ保護 | main への直接 push を防ぐ | （設定のみ） | なし。ただし必須チェックを設定すると CI が通るまでマージ不可。必須にするのは `ci-result` だけにする（`test` は文書だけの変更で省かれ、結果待ちのままになるため） | 推奨 |
    | Dependabot | 依存と Actions の更新 | （新規作成） | PR が増える | 任意 |
    | タグとリリース | 区切りごとに版のタグを打ち、必要なときだけ GitHub Release を作る（`/release`） | （設定なし） | なし。配布物は人間がテスト用PCでビルドして添付する | 推奨 |
 

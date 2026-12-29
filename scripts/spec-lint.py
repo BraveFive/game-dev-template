@@ -8,6 +8,7 @@
   python3 scripts/spec-lint.py --trace --milestone M3  # M3 を「確認待ち」とみなして検査する（G3 の PR を出す前の自己点検）
   python3 scripts/spec-lint.py --human-list M3         # M3 で人間の確認に必ず載せるものの一覧（Markdown）
   python3 scripts/spec-lint.py --hook                  # Stop フック用。フェーズとブランチに応じて上の検査を選ぶ
+  python3 scripts/spec-lint.py --hook --tests-skipped  # CI 用。文書だけの変更でテストを省いたとき（--trace でも使える）
 
 終了コード: 0 = エラーなし（警告はあってもよい）、1 = エラーあり、2 = 使い方の誤り
 
@@ -17,6 +18,8 @@
            2〜7 章で【人間判断】の印のない、あいまいな語
   --diff   節番号・AC・P が消えていない、変わった節がすべて CR の「変更 k（spec x.x）」に含まれる、
            CR の変更前・変更後の引用が、それぞれ base とこのブランチの仕様書の記述と一致する、版の上げ方
+  --tests-skipped  テストの結果報告を読まない。代わりに、AC の ID が実装かテストに書かれていれば、テストがあるとみなす
+           （文書だけの変更では、テストの結果は前回から変わらないため）
   --trace  spec x.x・AC・P の参照先がある（実装・テスト・docs）、すべての節がマイルストーンに割り当てられている、
            確認待ち・完了のマイルストーンの AC が、テストの結果報告（TEST_REPORT）で通っているか人間の確認項目にある、
            パラメータが PARAMS_FILE の値と一致する、確認待ちの試験項目書が人間の確認に必要なものを載せている
@@ -807,6 +810,16 @@ def load_report(root, env, lint):
     return result
 
 
+def assumed_report(root, lint):
+    """テストを省いたときに load_report の代わりに使う。ID が実装・テストにある AC を、通っているとみなす。"""
+    lint.warn("--tests-skipped", 0, "テストを省いたため、受け入れ条件は ID が実装・テストに書かれているかだけを確かめた")
+    result = {}
+    for f in code_files(root):
+        for a, b in AC_REF_RE.findall(read_text(Path(root) / f) or ""):
+            result[ac_id(a, b)] = "passed"
+    return result
+
+
 def code_files(root):
     rc, out = git(root, "ls-files", "-co", "--exclude-standard")
     if rc == 0:
@@ -900,7 +913,7 @@ def is_due(cov):
     return bool(cov) and all(m.state in DONE_STATES for m in cov)
 
 
-def check_trace(root, spec, lint, focus=None):
+def check_trace(root, spec, lint, focus=None, tests_skipped=False):
     env = load_env(root)
     phase, ms = load_milestones(root)
     pr = phase_rank(phase)
@@ -930,7 +943,7 @@ def check_trace(root, spec, lint, focus=None):
 
     if not ms:
         return
-    report = load_report(root, env, lint)
+    report = assumed_report(root, lint) if tests_skipped else load_report(root, env, lint)
 
     # 受け入れ条件
     human_acs = _human_acs(root, ms)
@@ -944,7 +957,7 @@ def check_trace(root, spec, lint, focus=None):
             continue
         if st == "passed" or ac.id in human_acs:
             continue
-        where = "TEST_REPORT が未設定" if report is None else ("テストが skipped" if st == "skipped" else "テストの結果報告にない")
+        where = "実装・テストに ID がない" if tests_skipped else "TEST_REPORT が未設定" if report is None else ("テストが skipped" if st == "skipped" else "テストの結果報告にない")
         lint.error(SPEC_PATH, ac.idx + 1, f"{ac.id} が確認されていない（{where}。人間の確認項目にもない）")
 
     # パラメータ
@@ -1097,6 +1110,8 @@ def run(argv=None):
     ap.add_argument("--milestone", metavar="M{n}", help="--trace で、このマイルストーンを確認待ちとみなす")
     ap.add_argument("--human-list", metavar="M{n}", help="人間の確認に必ず載せるものの一覧を出す")
     ap.add_argument("--hook", action="store_true", help="Stop フック用。フェーズとブランチに応じて検査を選ぶ")
+    ap.add_argument("--tests-skipped", action="store_true",
+                    help="CI がテストを省いたとき用。テストの結果報告を読まず、AC の ID が実装・テストにあるかだけを見る")
     ap.add_argument("--root", default=None, help="リポジトリのルート（既定: git のルートか、現在のフォルダ）")
     args = ap.parse_args(argv)
 
@@ -1119,7 +1134,7 @@ def run(argv=None):
             if branch.strip() not in ("", "main") and git(root, "rev-parse", "--verify", "-q", "main")[0] == 0:
                 check_diff(root, "main", lint)
             if pr >= PHASE_PLAN:
-                check_trace(root, spec, lint)
+                check_trace(root, spec, lint, tests_skipped=args.tests_skipped)
         return _finish(lint)
 
     spec = load_spec(root, lint)
@@ -1133,7 +1148,7 @@ def run(argv=None):
     if args.diff:
         check_diff(root, args.diff, lint)
     if args.trace or args.milestone:
-        check_trace(root, spec, lint, focus=args.milestone)
+        check_trace(root, spec, lint, focus=args.milestone, tests_skipped=args.tests_skipped)
     return _finish(lint)
 
 

@@ -491,5 +491,30 @@ class HookMode(unittest.TestCase):
             self.assertIn("spec 9.9 という節はない", out)
 
 
+
+class TestsSkipped(unittest.TestCase):
+    """文書だけの変更で CI がテストを省いたとき。結果報告はない。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Repo(tmp.name, m1="確認待ち")
+        (self.repo.root / "build/report.xml").unlink()
+
+    def test_ac_written_in_tests_is_ok(self):
+        self.repo.write("tests/a.py", "def test_AC_2_2_01(): pass\ndef test_AC_4_1_01(): pass\n")
+        self.assertEqual(self.repo.lint("--trace")[0], 1)
+        rc, out = self.repo.lint("--hook", "--tests-skipped")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("テストを省いたため", out)
+
+    def test_ac_without_test_is_error(self):
+        self.repo.write("tests/a.py", "def test_AC_2_2_01(): pass\n")
+        rc, out = self.repo.lint("--trace", "--tests-skipped")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("AC-4.1-01 が確認されていない（実装・テストに ID がない", out)
+        self.assertNotIn("AC-2.2-01 が", out)
+
+
 if __name__ == "__main__":
     unittest.main()
