@@ -268,6 +268,13 @@ python3 scripts/spec-view.py --open
 
 spec-lint の使い方は、スクリプト冒頭の説明か `python3 scripts/spec-lint.py --help` を見てください。
 G2 で CI を採用すると、Stop フックと同じ照合が PR ごとに GitHub 上でも動きます。
+CI は、変わったファイルに応じて不要な検査を省きます（判定は `scripts/ci-scope.py`）。
+
+| 変更の内容 | ゲームのテスト | spec-lint |
+|---|---|---|
+| コードや設定を含む（判定できないファイルも含む） | 実行 | 実行 |
+| 仕様書・CR・マイルストーン・試験項目書など、spec-lint が読む文書だけ | 省く | 実行（テストの結果の代わりに、AC の ID が実装・テストにあるかを見る） |
+| README や ADR など、そのほかの文書だけ | 省く | 省く |
 
 テンプレートを改修したときは `python3 -m unittest discover -s scripts/tests` でスクリプトのテストを実行します。
 テンプレートのリポジトリでは、同じテストが PR ごとに `.github/workflows/template-ci.yml` で動きます。
