@@ -179,7 +179,7 @@ a で残すと決めた変更を、取り込んだファイルに入れ直す。
 | `.gitignore`・`.gitattributes` | テンプレートにあってゲームにない行を足す（`docs/spec.html` など） |
 | `docs/releases.md` | なければテンプレートから取り込む。あれば変えない |
 | `README.md` | 「開発状況」に「最新版」の行がなければ、`templates/README.game.md` に合わせて足す |
-| `.github/` | 使用中のファイルは `templates/github/` と比べ、差分を人間に示して、承認されたものだけを反映する（G2 の対象のため）。`ci.yml` には、`fetch-depth: 0` と spec-lint の 2 つのステップが加わっている。ツールチェーンの設定は残す。`gate:release` ラベルがなければ、承認を得て `scripts/setup-labels.sh` で作る |
+| `.github/` | 使用中のファイルは `templates/github/` と比べ、差分を人間に示して、承認されたものだけを反映する（G2 の対象のため）。`ci.yml` は `scope`・`test`・`ci-result` の 3 つのジョブに分かれたため、部分的に足さず、新しい雛形に `matrix.os` とツールチェーンの設定を移す。ブランチ保護で必須にしているチェックがあれば、`ci-result` に変える。`gate:release` ラベルがなければ、承認を得て `scripts/setup-labels.sh` で作る |
 
 **c. フェーズの値を直す**
 `docs/milestones.md` と `README.md` のフェーズが旧の値なら、次の表で書き換える。`docs/milestones.md` の「フェーズの値」の行も新しい一覧にする。すでに新の値なら何もしない。
