@@ -15,6 +15,11 @@
   - sheet: 判定は PR へのコメントで行うため B3 は使わない。K 列には結果の行だけが組み立てられ、Claude がそれを読む
   どちらも、記入漏れなどがあると K 列は「※」で始まる注意書きになる。
 
+自動確認済みの項目（A01 など）:
+  人間の項目の下に、何を確認したかを読むための一覧として載せる（再試験のシートには載せない）。記入は不要で、K 列の文面にも入らない。
+  1 項目を 1 行にし、H 列に「自動で確認済み」、I 列にテスト名を入れる。テストが通ったことは spec-lint --trace が確かめる。
+  「テスト」が空か「未作成」の項目があればエラーにする。
+
 列: A ID / B 確認する内容 / C 仕様 / D 前提 / E 操作 / F コマンド / G 期待結果 / H 結果 / I 理由 / K 報告の文面
 
 行:
@@ -102,8 +107,10 @@ def strip_comments(lines):
     return joined.split("\n")
 
 
-def parse_items(lines, allow_many_results=False):
-    """「人間が確認する項目」の各項目を {id, title, spec, 前提, 手順, 期待結果, 続き, 直前, 重複} で返す。
+def parse_items(lines, allow_many_results=False, auto=False):
+    """「人間が確認する項目」の各項目を {id, title, spec, 前提, 手順, 期待結果, 続き, テスト, 直前, 重複} で返す。
+
+    auto なら「自動確認済み」の項目（A01 など）を返す。
 
     手順は {text, コマンド} の一覧で、必ず 1 つ以上ある。
     直前は 1 つ前の項目の番号、重複はその項目と同じ手順が最初から何個続くか。
@@ -114,7 +121,7 @@ def parse_items(lines, allow_many_results=False):
     def add_step(s):
         cur["手順"].append({"text": s, "コマンド": []})
 
-    for line in strip_comments(section(lines, "人間が確認する項目")):
+    for line in strip_comments(section(lines, "自動確認済み" if auto else "人間が確認する項目")):
         # コードブロックの中身はコマンド列に入れ、欄にはその位置を示す 1 行だけを残す
         fm = re.match(r"^\s*(`{3,}|~{3,})", line)
         if fence is not None:
@@ -134,7 +141,7 @@ def parse_items(lines, allow_many_results=False):
             elif key:
                 cur[key] += COMMAND_NOTE
             continue
-        m = re.match(r"^###\s*(\d+)[\s　]+(.*)$", line)
+        m = re.match(r"^###\s*(A\d+)[\s　]+(.*)$" if auto else r"^###\s*(\d+)[\s　]+(.*)$", line)
         if m:
             title = m.group(2).strip()
             spec = ""
@@ -142,15 +149,15 @@ def parse_items(lines, allow_many_results=False):
             if sm:
                 title, spec = sm.group(1).strip(), sm.group(2).strip()
             cur = {"id": m.group(1).zfill(2), "title": title, "spec": spec,
-                   "前提": "", "手順": [], "期待結果": "", "続き": "", "コマンド": []}
+                   "前提": "", "手順": [], "期待結果": "", "続き": "", "テスト": "", "コマンド": []}
             items.append(cur)
             key = None
             continue
         if cur is None:
             continue
-        m = re.match(r"^-\s*(前提|操作|続き|期待結果|結果|コメント)\s*[:：]\s*(.*)$", line)
+        m = re.match(r"^-\s*(前提|操作|続き|期待結果|テスト|人間が確認する理由|結果|コメント)\s*[:：]\s*(.*)$", line)
         if m:
-            key = m.group(1) if m.group(1) in ("前提", "操作", "続き", "期待結果") else None
+            key = m.group(1) if m.group(1) in ("前提", "操作", "続き", "期待結果", "テスト") else None
             indent = None
             if key == "操作":
                 if m.group(2).strip():
@@ -189,6 +196,9 @@ def parse_items(lines, allow_many_results=False):
     if too_many:
         sys.exit("コマンドは 1 手順につき 1 行にしてください（シートのセルからそのままコピーできるようにするため）: "
                  + ", ".join(too_many))
+    no_test = [it["id"] for it in items if auto and it["テスト"].strip("` ") in ("", "未作成")]
+    if no_test:
+        sys.exit("自動確認済みの項目に「テスト」がありません（テストを書くか、人間が確認する項目に移す）: " + ", ".join(no_test))
     for prev, it in zip([None] + items, items):
         it["直前"] = prev["id"] if prev else None
         it["重複"] = overlap(prev, it) if prev else 0
@@ -326,7 +336,22 @@ def report_formula(last_row, layout):
     )
 
 
-def build_rows(title, items, feel, layout, retest_round=None, fixes=None):
+def auto_rows(items):
+    """自動確認済みの項目の一覧。1 行目は説明、2 行目は見出し、3 行目からが項目（1 項目 1 行）。"""
+    rows = [
+        [text("自動で確認した項目（記入は不要。自分でも確かめたい項目は、PR のコメントに「A01 確認したい」のように書く）")],
+        [text(h) for h in ("ID", "確認した内容", "仕様", "前提", "操作", "コマンド", "期待結果", "結果", "テスト")],
+    ]
+    for it in items:
+        steps = "\n".join(st["text"] for st in it["手順"])
+        command = " / ".join(st["コマンド"] for st in it["手順"] if st["コマンド"])
+        rows.append([text(v) for v in (it["id"], it["title"], it["spec"], it["前提"], steps, command, it["期待結果"],
+                                       "自動で確認済み", it["テスト"].replace("`", ""))])
+    return rows
+
+
+def build_rows(title, items, feel, layout, retest_round=None, fixes=None, auto=()):
+    """シートの行と、自動確認済みの一覧の最初の行（0 始まり。なければ None）を返す。"""
     spans = item_rows(items)
     last_row = spans[-1][1]
     if layout == "paste":
@@ -335,6 +360,8 @@ def build_rows(title, items, feel, layout, retest_round=None, fixes=None):
     else:
         howto = "記入方法: B4・B5 と、期待結果と同じ行の H・I 列を記入し（記入すると番号と結果の色が変わる）、PR に /approve か /revise をコメントする。K 列は Claude が読む内容で、コピーは不要。F 列のコマンドは、セルを選んで Ctrl+C でコピーする"
         judge = [text("判定"), "", text("PR へのコメントで行う（/approve か /revise）")]
+    if auto:
+        howto += f"。自動で確認した {len(auto)} 項目は、いちばん下に載せている（記入は不要）"
     rows = [
         [text(title), "", "", "", "", "", "", "", "", "", report_formula(last_row, layout)],
         [text(howto)],
@@ -360,7 +387,11 @@ def build_rows(title, items, feel, layout, retest_round=None, fixes=None):
         rows.append([])
         rows.append([text("感触の確認（答えは B5 に書く）")])
         rows.extend([[text(q)] for q in feel])
-    return rows
+    if not auto:
+        return rows, None
+    rows.append([])
+    start = len(rows)
+    return rows + auto_rows(auto), start
 
 
 def grid(sheet_id, r0, r1, c0, c1):
@@ -369,7 +400,7 @@ def grid(sheet_id, r0, r1, c0, c1):
             "startColumnIndex": c0, "endColumnIndex": c1}
 
 
-def format_requests(sheet_id, tab_title, items):
+def format_requests(sheet_id, tab_title, items, auto_start=None, auto_count=0):
     """update_spreadsheet に渡す書式設定のリクエスト。"""
     head = FIRST_ITEM_ROW - 2  # 見出し行（0 始まり）
     first, end = FIRST_ITEM_ROW - 1, item_rows(items)[-1][1]
@@ -428,6 +459,19 @@ def format_requests(sheet_id, tab_title, items):
                 "booleanRule": {
                     "condition": {"type": "CUSTOM_FORMULA", "values": [{"userEnteredValue": "=" + cond}]},
                     "format": {"backgroundColor": {"red": red, "green": green, "blue": blue}}}}}})
+    if auto_start is not None:
+        # 記入する項目と見分けられるよう、全体を灰色にする
+        gray = {"red": 0.95, "green": 0.95, "blue": 0.95}
+        body = auto_start + 2
+        reqs += [
+            {"repeatCell": {"range": grid(sheet_id, auto_start, body, 0, 9),
+                            "cell": {"userEnteredFormat": {"textFormat": {"bold": True}}},
+                            "fields": "userEnteredFormat.textFormat.bold"}},
+            {"repeatCell": {"range": grid(sheet_id, auto_start + 1, body + auto_count, 0, 9),
+                            "cell": {"userEnteredFormat": {"backgroundColor": gray, "wrapStrategy": "WRAP",
+                                                           "verticalAlignment": "TOP"}},
+                            "fields": "userEnteredFormat.backgroundColor,userEnteredFormat.wrapStrategy,userEnteredFormat.verticalAlignment"}},
+        ]
     for i, w in enumerate(COLUMN_WIDTHS):
         reqs.append({"updateDimensionProperties": {
             "range": {"sheetId": sheet_id, "dimension": "COLUMNS", "startIndex": i, "endIndex": i + 1},
@@ -449,6 +493,7 @@ def main():
     if not items:
         sys.exit(f"{args.plan}: 「人間が確認する項目」に項目が見つかりません")
 
+    auto = parse_items(lines, auto=True) if args.retest is None else []
     fixes = None
     title = heading
     tab = args.plan.stem
@@ -467,7 +512,7 @@ def main():
 
     apply_continuation(items, allow_missing=args.retest is not None)
     layout = "paste" if args.sheet_json is None else "sheet"
-    rows = build_rows(title, items, parse_feel(lines), layout, args.retest, fixes)
+    rows, auto_start = build_rows(title, items, parse_feel(lines), layout, args.retest, fixes, auto)
 
     if args.sheet_json is not None:
         values = [(row + [""] * COLUMNS)[:COLUMNS] for row in rows]
@@ -476,7 +521,7 @@ def main():
             "range": f"'{tab}'!A1:K{len(values)}",
             "report_range": f"'{tab}'!K1:K",
             "values": values,
-            "requests": format_requests(args.sheet_json, tab, items),
+            "requests": format_requests(args.sheet_json, tab, items, auto_start, len(auto)),
         }, sys.stdout, ensure_ascii=False)
         print()
         return

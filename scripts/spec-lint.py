@@ -22,12 +22,15 @@
            （文書だけの変更では、テストの結果は前回から変わらないため）
   --trace  spec x.x・AC・P の参照先がある（実装・テスト・docs）、すべての節がマイルストーンに割り当てられている、
            確認待ち・完了のマイルストーンの AC が、テストの結果報告（TEST_REPORT）で通っているか人間の確認項目にある、
-           パラメータが PARAMS_FILE の値と一致する、確認待ちの試験項目書が人間の確認に必要なものを載せている
+           パラメータが PARAMS_FILE の値と一致する、確認待ちの試験項目書が人間の確認に必要なものを載せている、
+           確認待ちの試験項目書で、人間の項目に「人間が確認する理由」があり、自動確認済みの項目（A01 など）のテストが
+           結果報告で通っていて、通った AC がどれかの項目に残っている
 
 ID の書式:
   AC-4.2-01  受け入れ条件。節 4.2 の 01 番。テスト名では AC_4_2_01 と書いてもよい
   P-001      パラメータ。テストや実装では P_001 と書いてもよい
   I-01       仕様の解釈。試験項目書の「仕様の解釈」の表に書く
+  A01        自動テストで確認した試験項目。試験項目書の「自動確認済み」に書く
 """
 import argparse
 import glob
@@ -69,6 +72,8 @@ DONE_STATES = {"確認待ち", "完了"}
 # 実装・テストの参照を探すときに読まないもの
 CODE_EXCLUDE_PREFIXES = ("docs/", "templates/", ".claude/", "scripts/", ".github/", "prototypes/")
 CODE_EXCLUDE_SUFFIXES = (".md", ".tsv")
+# 試験項目書の「人間が確認する理由」の区分。「自動化困難」は、括弧で理由を書く
+HUMAN_REASONS = ["見た目", "音", "操作感", "実機", "仕様の解釈", "人間の希望", "自動化困難"]
 
 NUM = r"\d+(?:\.\d+)*"
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
@@ -744,9 +749,11 @@ class Plan:
     def __init__(self, path, text):
         self.path = path
         self.items = []  # (line, heading)
+        self.reasons = {}  # 人間の項目の行 → 「人間が確認する理由」
+        self.auto = []  # 自動確認済みの項目。dict(line, id, heading, tests)
         self.feel = ""
         self.interpretations = []  # (I-ID, line)
-        cur = None
+        cur, in_tests = None, False
         for i, line in enumerate(strip_comments(text).split("\n")):
             if line.startswith("## "):
                 cur = line[3:].strip()
@@ -755,6 +762,20 @@ class Plan:
                 continue
             if cur.startswith("人間が確認する項目") and re.match(r"^###\s*\d+[\s　]", line):
                 self.items.append((i + 1, line))
+            elif cur.startswith("人間が確認する項目") and self.items:
+                m = re.match(r"^-\s*人間が確認する理由\s*[:：]\s*(.*)$", line)
+                if m:
+                    self.reasons[self.items[-1][0]] = m.group(1).strip()
+            elif cur.startswith("自動確認済み"):
+                m = re.match(r"^###\s*(A\d+)[\s　]", line)
+                if m:
+                    self.auto.append({"line": i + 1, "id": m.group(1), "heading": line, "tests": []})
+                    in_tests = False
+                elif self.auto:
+                    if not line[:1].isspace():
+                        in_tests = bool(re.match(r"^-\s*テスト\s*[:：]", line))
+                    if in_tests:
+                        self.auto[-1]["tests"] += re.findall(r"`([^`]+)`", line)
             elif cur.startswith("感触の確認"):
                 self.feel += line + "\n"
             elif cur.startswith("仕様の解釈") and line.strip().startswith("|"):
@@ -769,6 +790,24 @@ class Plan:
             acs.update(ac_id(a, b) for a, b in AC_REF_RE.findall(h))
             ids.update(f"I-{x}" for x in I_REF_RE.findall(h))
         return specs, acs, ids
+
+
+class Report(dict):
+    """AC ごとの結果（passed / failed / skipped）。cases は、すべてのテストの (名前, 結果)。"""
+
+    def __init__(self):
+        super().__init__()
+        self.cases = []
+
+    def status(self, test):
+        """試験項目書に書かれたテスト名の結果。見つからなければ None。
+
+        結果報告の名前の末尾と比べる（モジュール名などの前置きは省いてよい。末尾の [1] などの引数の表示も無視する）。
+        当てはまるテストが複数あれば、すべて通ったときだけ passed とする。
+        """
+        pat = re.compile(r"(?<!\w)" + re.escape(test.strip()) + r"(?:\s*[\[(].*)?$", re.S)
+        found = {st for name, st in self.cases if pat.search(name)}
+        return next((st for st in ("failed", "skipped", "passed") if st in found), None)
 
 
 def load_plan(root, mid):
@@ -786,9 +825,9 @@ def load_report(root, env, lint):
     files = sorted({f for pat in patterns for f in glob.glob(os.path.join(str(root), pat), recursive=True)})
     if not files:
         lint.error(ENV_PATH, 0, f"TEST_REPORT（{' '.join(patterns)}）のファイルがない。TEST_CMD が結果報告を書き出しているか確かめる")
-        return {}
+        return Report()
     rank = {"failed": 3, "passed": 2, "skipped": 1}
-    result = {}
+    result = Report()
     for f in files:
         try:
             tree = ET.parse(f)
@@ -803,6 +842,7 @@ def load_report(root, env, lint):
                 st = "skipped"
             else:
                 st = "passed"
+            result.cases.append((name, st))
             for a, b in AC_REF_RE.findall(name):
                 id_ = ac_id(a, b)
                 if rank[st] > rank.get(result.get(id_), 0):
@@ -972,6 +1012,10 @@ def check_trace(root, spec, lint, focus=None, tests_skipped=False):
             lint.error(f"{PLANS_DIR}/{m.id}.md", 0, f"{m.id} は確認待ちだが、試験項目書がない")
             continue
         _check_plan(spec, ms, m, plan, report, lint)
+        if tests_skipped:
+            lint.warn(plan.path, 0, "テストを省いたため、自動確認済みの項目のテストが通ったかは確かめていない")
+        else:
+            _check_auto_tests(plan, report, lint)
 
 
 def _human_acs(root, ms):
@@ -1032,7 +1076,7 @@ def _check_params(root, spec, ms, env, lint):
 def human_list(spec, ms, m, report, plan):
     """マイルストーン m で、人間の確認に必ず載せるもの。"""
     in_scope = [s for s in behavior_sections(spec) if any(anc_or_self(t, s.num) for t in m.targets)]
-    no_ac, marks, acs = [], [], []
+    no_ac, marks = [], []
     for sec in in_scope:
         if not has_body(spec, sec):
             continue
@@ -1042,13 +1086,28 @@ def human_list(spec, ms, m, report, plan):
     for num, idx, text in spec.human_marks:
         if num in scope_nums:
             marks.append((num, idx, text))
-    for ac in spec.acs.values():
-        if ac.deleted or spec.is_deleted(ac.sec):
-            continue
-        if m in covering(ms, ac.sec, ac.id) and (report or {}).get(ac.id) != "passed":
-            acs.append(ac)
+    acs = [ac for ac in milestone_acs(spec, ms, m) if (report or {}).get(ac.id) != "passed"]
     interp = plan.interpretations if plan else []
     return no_ac, marks, acs, interp
+
+
+def milestone_acs(spec, ms, m):
+    """マイルストーン m が扱う、削除されていない AC。"""
+    return [ac for ac in spec.acs.values()
+            if not ac.deleted and not spec.is_deleted(ac.sec) and m in covering(ms, ac.sec, ac.id)]
+
+
+def _check_auto_tests(plan, report, lint):
+    """自動確認済みの項目のテストが、結果報告で実際に通っているか。"""
+    if plan.auto and report is None:
+        lint.error(plan.path, plan.auto[0]["line"], "TEST_REPORT が未設定のため、自動確認済みの項目のテストが通ったかを確かめられない")
+        return
+    words = {"failed": "失敗している", "skipped": "skipped になっている", None: "テストの結果報告にない"}
+    for it in plan.auto:
+        for t in it["tests"]:
+            st = report.status(t)
+            if st != "passed":
+                lint.error(plan.path, it["line"], f"{it['id']} のテスト {t} が{words[st]}。直すか、人間が確認する項目に移す")
 
 
 def _check_plan(spec, ms, m, plan, report, lint):
@@ -1059,9 +1118,32 @@ def _check_plan(spec, ms, m, plan, report, lint):
     def covered(num, pool):
         return any(anc_or_self(num, r) for r in pool)
 
+    # 自動確認済みの項目は、見出しの節とちょうど同じ節だけを確かめたとみなす（AC の項目は、その AC だけ）
+    auto_acs, auto_specs = set(), set()
+    for it in plan.auto:
+        found = {ac_id(a, b) for a, b in AC_REF_RE.findall(it["heading"])}
+        auto_acs |= found
+        if not found:
+            auto_specs.update(SPEC_REF_RE.findall(it["heading"]))
+        if not it["tests"]:
+            lint.error(plan.path, it["line"], f"{it['id']} に「- テスト: `テスト名`」がない。テストを書くか、人間が確認する項目に移す")
+        if I_REF_RE.search(it["heading"]):
+            lint.error(plan.path, it["line"], f"{it['id']}: 仕様の解釈は、その振る舞いでよいかを人間が判断するため、人間が確認する項目に載せる")
+    for line, h in plan.items:
+        reason = plan.reasons.get(line, "")
+        kind = next((r for r in HUMAN_REASONS if reason.startswith(r)), None)
+        if kind is None:
+            lint.error(plan.path, line, f"「- 人間が確認する理由: 」がないか、区分（{' / '.join(HUMAN_REASONS)}）で始まっていない")
+        elif kind == "自動化困難" and not re.search(r"[（(].+[）)]", reason):
+            lint.error(plan.path, line, "自動化困難の理由を括弧で書く（例: 自動化困難（OS のファイル選択画面を操作できない））")
+
     for sec in no_ac:
-        if not covered(sec.num, specs):
+        if not covered(sec.num, specs) and sec.num not in auto_specs:
             lint.error(plan.path, 0, f"spec {sec.num}（受け入れ条件のない節）を確認する項目がない。見出しに（spec {sec.num}）を書く")
+    unverified = {ac.id for ac in acs}
+    for ac in milestone_acs(spec, ms, m):
+        if ac.id not in unverified and ac.id not in ac_refs | auto_acs:
+            lint.error(plan.path, 0, f"{ac.id}（自動テストで確認した受け入れ条件）が「自動確認済み」にない。何を確認したかが分かるよう、項目を残す")
     for num, idx, _ in marks:
         if not covered(num, specs | feel_specs):
             lint.error(plan.path, 0, f"spec {num} の {HUMAN_MARK}（仕様書 {idx + 1} 行目）が、確認項目にも「感触の確認」にもない")
@@ -1097,6 +1179,13 @@ def print_human_list(root, spec, mid, lint):
         out.append("（試験項目書がまだないため、/next-milestone で控えた仕様の解釈をすべて載せる）")
     else:
         out += [f"- {iid}" for iid, _ in interp] or ["- なし"]
+    out += ["", "## 自動テストで確認できた受け入れ条件（「自動確認済み」に A01 からの項目として残す）"]
+    unverified = {a.id for a in acs}
+    passed = [a for a in milestone_acs(spec, ms, m) if a.id not in unverified]
+    for a in passed:
+        names = [n for n, st in report.cases if st == "passed" and a.id in {ac_id(x, y) for x, y in AC_REF_RE.findall(n)}]
+        out.append(f"- {a.id} {a.title}（テスト: {'、'.join(f'`{n}`' for n in names)}）")
+    out += [] if passed else ["- なし"]
     print("\n".join(out))
 
 

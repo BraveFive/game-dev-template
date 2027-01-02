@@ -119,11 +119,20 @@ PLAN = textwrap.dedent("""\
 
     ## 人間が確認する項目
     ### 01　繰り返す行動（spec 2.1）
+    - 人間が確認する理由: 実機
     ### 02　操作の割り当て（spec 3.1）
+    - 人間が確認する理由: 自動化困難（ゲームパッドの実物が要る）
     ### 03　空中の向き（spec 4.1 / I-01）
+    - 人間が確認する理由: 仕様の解釈
 
     ## 感触の確認（自由記述）
     - ジャンプは気持ちよいか（spec 4.1）
+
+    ## 自動確認済み（人間の確認は不要）
+    ### A01　ゴール（spec 2.2 / AC-2.2-01）
+    - テスト: `test_AC_2_2_01_goal`
+    ### A02　高さ（spec 4.1 / AC-4.1-01）
+    - テスト: `tests.core.test_AC_4_1_01_jump_height`
     """)
 
 JUNIT = """<?xml version="1.0"?>
@@ -460,8 +469,76 @@ class TraceMode(unittest.TestCase):
         self.assertIn("- spec 3.1 入力デバイスと割り当て", out)
         self.assertIn("【人間判断】気持ちよく跳べること", out)
         self.assertIn("- AC-4.1-01 ジャンプの高さ（テストの結果報告にない）", out)
-        self.assertNotIn("AC-2.2-01", out)
-        self.assertIn("- I-01", out)
+        human, auto = out.split("## 自動テストで確認できた受け入れ条件")
+        self.assertNotIn("AC-2.2-01", human)
+        self.assertIn("- AC-2.2-01 ゴールでクリア（テスト: `tests.core.test_AC_2_2_01_goal`）", auto)
+        self.assertNotIn("AC-4.1-01", auto)
+        self.assertIn("- I-01", human)
+
+
+class AutoItems(unittest.TestCase):
+    """試験項目書の「自動確認済み」の項目と「人間が確認する理由」。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Repo(tmp.name, m1="確認待ち")
+
+    def trace(self, *replacements, report=None):
+        plan = PLAN
+        for a, b in replacements:
+            self.assertIn(a, plan)
+            plan = plan.replace(a, b)
+        self.repo.write("docs/test-plans/M1.md", plan)
+        if report:
+            self.repo.write("build/report.xml", report)
+        return self.repo.lint("--trace")
+
+    def test_ok(self):
+        rc, out = self.trace()
+        self.assertEqual(rc, 0, out)
+
+    def test_test_must_have_passed(self):
+        rc, out = self.trace(report=JUNIT.format(fail="><failure/></testcase>\n"))
+        self.assertIn("A02 のテスト tests.core.test_AC_4_1_01_jump_height が失敗している", out)
+        rc, out = self.trace(("`test_AC_2_2_01_goal`", "`test_AC_2_2_01`"), report=JUNIT.format(fail="/>\n"))
+        self.assertEqual(rc, 1)
+        self.assertIn("A01 のテスト test_AC_2_2_01 がテストの結果報告にない", out)
+        rc, out = self.trace(("`test_AC_2_2_01_goal`", ""))
+        self.assertIn("A01 に「- テスト: `テスト名`」がない", out)
+
+    def test_parameterized_test(self):
+        cases = '<testcase name="test_x[1]"/><testcase name="test_x[2]">{}</testcase></testsuite>'
+        ok = JUNIT.format(fail="/>\n").replace("</testsuite>", cases)
+        change = ("`test_AC_2_2_01_goal`", "`test_x`")
+        self.assertEqual(self.trace(change, report=ok.format(""))[0], 0)
+        self.assertIn("A01 のテスト test_x がskipped", self.trace(change, report=ok.format("<skipped/>"))[1])
+
+    def test_passed_ac_must_stay_in_plan(self):
+        rc, out = self.trace(("（spec 2.2 / AC-2.2-01）", "（spec 2.2）"))
+        self.assertEqual(rc, 1)
+        self.assertIn("AC-2.2-01（自動テストで確認した受け入れ条件）が「自動確認済み」にない", out)
+
+    def test_auto_item_covers_section_without_ac(self):
+        human = "### 01　繰り返す行動（spec 2.1）\n- 人間が確認する理由: 実機\n"
+        auto = "### A03　箱を跳ぶ（{}）\n- テスト: `test_AC_2_2_01_goal`\n"
+        self.assertEqual(self.trace((human, ""), ("### A01", auto.format("spec 2.1") + "### A01"))[0], 0)
+        for heading in ("spec 2", "spec 2.1 / AC-2.2-01"):
+            rc, out = self.trace((human, ""), ("### A01", auto.format(heading) + "### A01"))
+            self.assertIn("spec 2.1（受け入れ条件のない節）を確認する項目がない", out)
+
+    def test_interpretation_stays_human(self):
+        rc, out = self.trace(("（spec 2.2 / AC-2.2-01）", "（spec 2.2 / AC-2.2-01 / I-01）"))
+        self.assertIn("A01: 仕様の解釈は", out)
+
+    def test_human_reason(self):
+        rc, out = self.trace(("- 人間が確認する理由: 実機\n", ""), ("自動化困難（ゲームパッドの実物が要る）", "自動化困難"))
+        self.assertIn("「- 人間が確認する理由: 」がないか", out)
+        self.assertIn("自動化困難の理由を括弧で書く", out)
+
+    def test_no_report(self):
+        self.repo.write(".claude/project.env", 'PARAMS_FILE="params.json"\n')
+        self.assertIn("自動確認済みの項目のテストが通ったかを確かめられない", self.trace()[1])
 
 
 class Phase(unittest.TestCase):
