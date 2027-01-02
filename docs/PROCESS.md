@@ -147,6 +147,10 @@ Q2 敵に触れたときだけ無敵にする
 
 以降は Claude の質問に答えていけば、フェーズ 4 の終わりまで進みます。
 
+テンプレートは MIT-0 で、ゲーム本体には及びません。`/kickoff` で仕様が承認されると、テンプレートの `LICENSE` は `templates/LICENSE` に移り、
+`README.md` の「ライセンス」に、テンプレート由来の部分とゲーム本体が別であることが書かれます。
+ゲーム本体のライセンスは、最初は「設定していません」（利用には作者の許可が必要）です。付けたいときは、Claude に頼んでください。
+
 ### 4. テスト用PCを準備する（G1 の後）
 G3 では、配布されたビルドではなく、対象OSのテスト用PCで自分でビルドしたものを遊びます。
 署名のない実行ファイルをダウンロードして起動すると、SmartScreen やセキュリティソフトに止められやすいためです。
@@ -196,6 +200,7 @@ rm .git/template-objects
 ```bash
 git checkout template/main -- .claude/skills .claude/agents .claude/hooks .claude/settings.json scripts templates \
   CLAUDE.md docs/PROCESS.md docs/changes/_template.md docs/decisions/0000-template.md docs/test-plans/_template.md
+git show template/main:LICENSE > templates/LICENSE
 ```
 
 a で残すと決めた変更を、取り込んだファイルに入れ直す。次のファイルはゲームごとの内容があるため、上書きせずに足りない部分だけを足す。
@@ -205,7 +210,8 @@ a で残すと決めた変更を、取り込んだファイルに入れ直す。
 | `.claude/project.env` | テンプレートにあってゲームにない変数を、説明のコメントごと足す（`TEST_REPORT`・`PARAMS_FILE`・`VERSION_FILES`・`DIST_CMD` など。値は空のまま）。既存の値は変えない。ただし `PLAY_DIR` は廃止したため、説明のコメントごと削除し、`PLAY_CMD`・`DIST_CMD` に PC の中のパスがあれば相対パスに直す |
 | `.gitignore`・`.gitattributes` | テンプレートにあってゲームにない行を足す（`docs/spec.html` など） |
 | `docs/releases.md` | なければテンプレートから取り込む。あれば変えない |
-| `README.md` | 「開発状況」に「最新版」の行がなければ、`templates/README.game.md` に合わせて足す。「テスト用PCの準備」と「動作確認の手順」に clone 先などの PC の中のパスがあれば、雛形に合わせて消す |
+| `README.md` | 「開発状況」に「最新版」の行がなければ、`templates/README.game.md` に合わせて足す。「テスト用PCの準備」と「動作確認の手順」に clone 先などの PC の中のパスがあれば、雛形に合わせて消す。「ライセンス」の節がなければ雛形から足す（ゲームにすでにライセンスの記述があれば、「ゲーム本体」の行をそれに合わせる） |
+| `LICENSE` | 直下の `LICENSE` がテンプレートのもの（`templates/LICENSE` と同じ内容）なら削除する。ゲーム用のものなら変えない。なければ何も作らない |
 | `.github/` | 使用中のファイルは `templates/github/` と比べ、差分を人間に示して、承認されたものだけを反映する（G2 の対象のため）。`ci.yml` は `scope`・`test`・`ci-result` の 3 つのジョブに分かれたため、部分的に足さず、新しい雛形に `matrix.os` とツールチェーンの設定を移す。ブランチ保護で必須にしているチェックがあれば、`ci-result` に変える。`gate:release` ラベルがなければ、承認を得て `scripts/setup-labels.sh` で作る |
 
 **c. フェーズの値を直す**
@@ -340,6 +346,7 @@ CI は、変わったファイルに応じて不要な検査を省きます（�
 | デザインの抽出と照合 | `scripts/ui-design.py` | デザインの HTML から `docs/ui/design.json` と正解画像を作り、実装した画面と照合する（python3 が必要。抽出には Chrome・Chromium・Edge のどれかも必要） |
 | 記入用シート | `scripts/test-plan-tsv.py` | 試験項目書から、結果を記入する Google Sheets の中身を作る。方式 A では Claude がシートを作る値と書式、方式 B では人間が貼り付ける TSV（python3 が必要） |
 | ゲームの説明 | `README.md`（雛形は `templates/README.game.md`） | 概要・開発状況・遊び方・テスト用PCの準備。`/kickoff` で差し替え、開発の進行に合わせて Claude が更新する |
+| テンプレートのライセンス | `LICENSE`（ゲームでは `templates/LICENSE`） | テンプレート由来の部分に適用する MIT-0。ゲーム本体には及ばない |
 | GitHub の雛形 | `templates/github/` | G2 で承認されたものだけを `.github/` に配置する |
 
 ## カスタマイズの目安

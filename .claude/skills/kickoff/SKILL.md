@@ -32,6 +32,10 @@ disable-model-invocation: true
    - `docs/milestones.md` のフェーズを `1-UIデザイン` にする
    - `README.md`（テンプレートの説明）を `templates/README.game.md` の内容で差し替え、ゲーム名・概要・開発状況のフェーズを記入する。
      まだ書けない節は、雛形の「（… に記入）」のまま残す
+   - リポジトリの直下の `LICENSE` がテンプレートのもの（MIT-0、`Copyright` が BraveFive）なら、`git mv LICENSE templates/LICENSE` で移す。
+     直下に残すと、ゲーム本体まで MIT-0 に見えるためである。ゲーム用の別の `LICENSE` なら動かさず、README の「ゲーム本体」の行をそれに合わせる
+   - README の「ライセンス」の節は消さない。ゲーム本体は「設定していません」を既定とし、ライセンスを Claude の判断で決めない。
+     決めたいときは頼めばよいことを、会話で一言伝える
    - spec-lint をもう一度通す（版の書式も検査される）
    - 以上をブランチ `spec` で PR にしてマージする
 8. 続けて `/design-ui` を実行してよいか、人間に確認する（対話フェーズなので同じ場で続けるのが基本）。
