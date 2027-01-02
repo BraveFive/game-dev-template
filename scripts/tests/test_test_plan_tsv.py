@@ -112,6 +112,48 @@ class TestPlanTsv(ScriptCase):
                 self.assertEqual((rng["startRowIndex"], rng["endRowIndex"]), (7, 11))
 
 
+class TestAutoItems(ScriptCase):
+    AUTO = textwrap.dedent("""\
+        ## 自動確認済み（人間の確認は不要）
+        ### A01　左端で止まる（spec 4.1 / AC-4.1-02）
+        - 前提: ステージ 1 にいる
+        - 操作:
+          1. ← を 5 秒押し続ける
+          2. 離す
+        - 期待結果: キャラクターが画面左端で止まる
+        - テスト: `test_AC_4_1_02_left_edge`
+
+        """)
+    WITH_AUTO = PLAN.replace("## 再試験の記録", AUTO + "## 再試験の記録")
+
+    def test_listed_below_human_items(self):
+        before, after = self.sheet(), self.sheet(self.WITH_AUTO)
+        self.assertEqual(before["values"][0][10], after["values"][0][10])  # K 列の数式は、人間の項目だけを読む
+        self.assertEqual(before["values"][7:], after["values"][7:len(before["values"])])
+        self.assertEqual(after["values"][-1][:9], [
+            '="A01"', '="左端で止まる"', '="spec 4.1 / AC-4.1-02"', '="ステージ 1 にいる"',
+            '="1. ← を 5 秒押し続ける"&CHAR(10)&"2. 離す"', "", '="キャラクターが画面左端で止まる"',
+            '="自動で確認済み"', '="test_AC_4_1_02_left_edge"'])
+        dropdowns = lambda d: [r for r in d["requests"] if "setDataValidation" in r]
+        self.assertEqual(dropdowns(before), dropdowns(after))
+        gray = [r["repeatCell"]["range"] for r in after["requests"] if "repeatCell" in r][-1]
+        self.assertEqual(gray["endRowIndex"], len(after["values"]))
+
+    def test_not_in_retest(self):
+        _, tsv = self.run_script(self.WITH_AUTO, "--retest", "1")
+        self.assertNotIn("A01", tsv["M1-retest1.tsv"])
+
+    def test_missing_test_is_error(self):
+        for name in ("", "未作成"):
+            r, _ = self.run_script(self.WITH_AUTO.replace("`test_AC_4_1_02_left_edge`", name))
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("「テスト」がありません", r.stderr)
+
+    def test_old_table_is_ignored(self):
+        old = "## 自動確認済み（人間の確認は不要）\n| 仕様 | 内容 | テスト |\n|---|---|---|\n| spec 4.1 | x | `t` |\n\n## 再試験の記録"
+        self.assertEqual(self.sheet(PLAN.replace("## 再試験の記録", old))["values"], self.sheet()["values"])
+
+
 def item(no, steps, cont="", pre="タイトル画面にいる"):
     lines = [f"### {no}　項目{no}（spec 2.1）", f"- 前提: {pre}", "- 操作:"]
     lines += [f"  {i}. {s}" for i, s in enumerate(steps, 1)]
