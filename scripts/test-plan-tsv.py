@@ -23,6 +23,13 @@
   期待結果は 1 項目に 1 つに限る（期待結果の下に箇条書きがあればエラーにする。項目を分ける）。
   ただし --retest では、以前の書式で作った試験項目書も再試験できるように、エラーにせずセル内で改行する。
 
+重複する手順の省略:
+  試験項目書には、どの項目にも手順をすべて書く。前提と最初の手順が直前の項目と同じときは、項目の「続き」に、次のどちらかを必ず書く。
+  - `- 続き: 手順 2 まで` … 直前の項目を終えた時点で、手順 2 まで済んだ状態になっている。シートでは手順 1〜2 を省き、
+    前提の欄に「【NN の続き】そのまま続ける」と出す
+  - `- 続き: 最初から` … 直前の項目の後の状態からは続けられない。シートでは手順を省かず、前提の欄に「【最初から】」と出す
+  直前の項目がシートにない再試験では、「続き」を使わず、前提と手順をすべて出す。
+
 記入済みの色:
   - sheet: 結果を記入すると、番号・結果・理由のセルの色が変わる（条件付き書式）。× と - の理由は、書くまで未記入の色のまま残る
   - paste: 貼り付けでは条件付き書式を渡せないため、番号の前の四角の色を数式で変える（⬜ 未記入 / 🟩 ○ / 🟥 × / 🟦 - / ⚠ 読めない記号）
@@ -96,9 +103,10 @@ def strip_comments(lines):
 
 
 def parse_items(lines, allow_many_results=False):
-    """「人間が確認する項目」の各項目を {id, title, spec, 前提, 手順, 期待結果} で返す。
+    """「人間が確認する項目」の各項目を {id, title, spec, 前提, 手順, 期待結果, 続き, 直前, 重複} で返す。
 
     手順は {text, コマンド} の一覧で、必ず 1 つ以上ある。
+    直前は 1 つ前の項目の番号、重複はその項目と同じ手順が最初から何個続くか。
     """
     items, cur, key, fence, indent = [], None, None, None, None
     many_results = []
@@ -134,15 +142,15 @@ def parse_items(lines, allow_many_results=False):
             if sm:
                 title, spec = sm.group(1).strip(), sm.group(2).strip()
             cur = {"id": m.group(1).zfill(2), "title": title, "spec": spec,
-                   "前提": "", "手順": [], "期待結果": "", "コマンド": []}
+                   "前提": "", "手順": [], "期待結果": "", "続き": "", "コマンド": []}
             items.append(cur)
             key = None
             continue
         if cur is None:
             continue
-        m = re.match(r"^-\s*(前提|操作|期待結果|結果|コメント)\s*[:：]\s*(.*)$", line)
+        m = re.match(r"^-\s*(前提|操作|続き|期待結果|結果|コメント)\s*[:：]\s*(.*)$", line)
         if m:
-            key = m.group(1) if m.group(1) in ("前提", "操作", "期待結果") else None
+            key = m.group(1) if m.group(1) in ("前提", "操作", "続き", "期待結果") else None
             indent = None
             if key == "操作":
                 if m.group(2).strip():
@@ -181,7 +189,52 @@ def parse_items(lines, allow_many_results=False):
     if too_many:
         sys.exit("コマンドは 1 手順につき 1 行にしてください（シートのセルからそのままコピーできるようにするため）: "
                  + ", ".join(too_many))
+    for prev, it in zip([None] + items, items):
+        it["直前"] = prev["id"] if prev else None
+        it["重複"] = overlap(prev, it) if prev else 0
     return items
+
+
+def step_key(step):
+    """手順を比べるための値。番号と空白の違いは無視する。"""
+    return re.sub(r"^\d+\. |\s+", "", step["text"]), step["コマンド"]
+
+
+def overlap(prev, it):
+    """前提が同じ 2 つの項目で、最初から続けて同じ手順の数を返す。前提が違えば 0。"""
+    if re.sub(r"\s+", "", prev["前提"]) != re.sub(r"\s+", "", it["前提"]):
+        return 0
+    n = 0
+    for a, b in zip(prev["手順"], it["手順"]):
+        if step_key(a) != step_key(b):
+            break
+        n += 1
+    return n
+
+
+def apply_continuation(items, allow_missing=False):
+    """「続き」に従って、直前の項目で済んでいる手順を省く。シートに載せる項目だけを渡す。"""
+    errors, shown = [], None
+    for it in items:
+        prev, shown = shown, it["id"]
+        mode, n = it["続き"], it["重複"]
+        m = re.match(r"^手順\s*(\d+)\s*まで$", mode)
+        if mode and not m and mode != "最初から":
+            errors.append(f"{it['id']}: 「続き」は「手順 N まで」か「最初から」と書く（今の値: {mode}）")
+        elif m and not 1 <= int(m.group(1)) <= n:
+            errors.append(f"{it['id']}: 「続き: {mode}」とあるが、直前の項目と前提が同じで、最初から続けて同じ手順は {n} 個")
+        elif not mode and n and not allow_missing:
+            errors.append(f"{it['id']}: 直前の {it['直前']} と手順 {n} まで同じ。「- 続き: 手順 {n} まで」か「- 続き: 最初から」を書く")
+        elif prev is None or prev != it["直前"]:
+            continue  # 直前の項目がシートにないため、手順をすべて出す
+        elif m:
+            done = int(m.group(1))
+            it["前提"] = f"【{prev} の続き】そのまま続ける（手順 {'1〜' if done > 1 else ''}{done} は {prev} で実施済み）"
+            it["手順"] = it["手順"][done:] or [{"text": f"（操作なし。{prev} を終えた状態で確かめる）", "コマンド": ""}]
+        elif mode == "最初から":
+            it["前提"] = f"【最初から】{prev} の続きではなく、前提の状態に戻してから手順 1 を始める\n{it['前提']}".strip()
+    if errors:
+        sys.exit("「続き」を直してください:\n" + "\n".join(errors))
 
 
 def item_rows(items):
@@ -412,6 +465,7 @@ def main():
         tab = f"{args.plan.stem}-再試験{args.retest}"
         out = args.plan.with_name(f"{args.plan.stem}-retest{args.retest}.tsv")
 
+    apply_continuation(items, allow_missing=args.retest is not None)
     layout = "paste" if args.sheet_json is None else "sheet"
     rows = build_rows(title, items, parse_feel(lines), layout, args.retest, fixes)
 
